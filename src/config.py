@@ -18,9 +18,12 @@ class Settings(BaseSettings):
     # OpenAI configuration
     openai_api_key: str = Field(default="")
 
-    # Database configuration
+    # Application database configuration
     database_url: str
     redis_url: str
+
+    # Dedicated least-privilege SQL execution database
+    sql_readonly_database_url: str = Field(default="")
 
     # Observability configuration
     langfuse_secret_key: str = ""

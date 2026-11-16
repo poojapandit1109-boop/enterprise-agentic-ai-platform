@@ -3,10 +3,10 @@
 
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, create_engine, text
 
 from src.agents.sql_validator import validate_read_only_sql
-from src.database.connection import engine as default_engine
+from src.config import get_settings
 
 
 class ReadOnlySQLTool:
@@ -39,9 +39,30 @@ class ReadOnlySQLTool:
             )
 
         self.allowed_tables = frozenset(allowed_tables)
-        self.engine = database_engine or default_engine
         self.max_rows = max_rows
         self.statement_timeout_ms = statement_timeout_ms
+
+        self._owns_engine = database_engine is None
+
+        if database_engine is not None:
+            self.engine = database_engine
+        else:
+            settings = get_settings()
+
+            if not settings.sql_readonly_database_url:
+                raise RuntimeError(
+                    "SQL_READONLY_DATABASE_URL is required. "
+                    "Refusing to use the application database connection."
+                )
+
+            self.engine = create_engine(
+                settings.sql_readonly_database_url,
+                pool_pre_ping=True,
+                pool_size=2,
+                max_overflow=0,
+                pool_timeout=5,
+                pool_recycle=300,
+            )
 
     def execute(
         self,
@@ -49,6 +70,11 @@ class ReadOnlySQLTool:
         parameters: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Validate and execute one read-only SQL query."""
+
+        if self.engine.dialect.name != "postgresql":
+            raise RuntimeError(
+                "Read-only SQL execution is supported only on PostgreSQL."
+            )
 
         if parameters is None:
             parameters = {}
@@ -59,25 +85,17 @@ class ReadOnlySQLTool:
         if not all(isinstance(key, str) for key in parameters):
             raise ValueError("SQL parameter names must be strings.")
 
-        if self.engine.dialect.name != "postgresql":
-            raise RuntimeError(
-                "Read-only SQL execution is supported only on PostgreSQL."
-            )
-
         validation = validate_read_only_sql(
             query=query,
             allowed_tables=set(self.allowed_tables),
             dialect="postgres",
         )
 
-        # Open a transaction and mark it READ ONLY before executing SQL.
-        # PostgreSQL enforces this independently of the SQL validator.
         with self.engine.connect() as connection, connection.begin():
             connection.exec_driver_sql(
                 "SET TRANSACTION READ ONLY"
             )
 
-            # Apply a database-side execution timeout.
             connection.exec_driver_sql(
                 f"SET LOCAL statement_timeout = "
                 f"'{self.statement_timeout_ms}ms'"
@@ -88,7 +106,6 @@ class ReadOnlySQLTool:
                 parameters,
             )
 
-            # Fetch at most max_rows + 1 to detect truncation.
             rows = result.mappings().fetchmany(self.max_rows + 1)
 
             truncated = len(rows) > self.max_rows
@@ -103,3 +120,9 @@ class ReadOnlySQLTool:
                 "truncated": truncated,
                 "rows": [dict(row) for row in rows],
             }
+
+    def close(self) -> None:
+        """Dispose the engine only when this tool created it."""
+
+        if self._owns_engine:
+            self.engine.dispose()

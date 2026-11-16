@@ -1,6 +1,10 @@
 
-import pytest
+"""PostgreSQL integration tests for the task repository."""
+
+import os
 from uuid import uuid4
+
+import pytest
 
 from src.database.connection import SessionLocal
 from src.database.repository import (
@@ -12,11 +16,21 @@ from src.database.repository import (
     update_task_status,
 )
 
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_DB_INTEGRATION") != "1",
+    reason=(
+        "PostgreSQL integration tests are disabled. "
+        "Set RUN_DB_INTEGRATION=1 when PostgreSQL is available."
+    ),
+)
+
 
 @pytest.fixture
 def db():
-    """Provide a database session for each test."""
+    """Provide a real PostgreSQL session for integration testing."""
+
     session = SessionLocal()
+
     try:
         yield session
     finally:
@@ -26,6 +40,7 @@ def db():
 @pytest.fixture
 def task(db):
     """Create a temporary task and clean it up after testing."""
+
     new_task = create_task(
         db=db,
         title="Automated repository test",
