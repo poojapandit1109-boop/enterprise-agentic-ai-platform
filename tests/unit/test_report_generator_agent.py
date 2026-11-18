@@ -255,3 +255,55 @@ def test_report_generator_rejects_empty_task():
 
     with pytest.raises(ValueError, match="User task cannot be empty"):
         agent.run("", {}, {})
+
+
+def test_report_generator_includes_successful_sql_execution_results():
+    agent = ReportGeneratorAgent()
+
+    specialist = build_specialist_result(
+        "SQLAnalystAgent",
+        {
+            "business_question": "Analyze quarterly revenue",
+            "sql_query": "SELECT quarter, revenue FROM sales",
+            "explanation": "Retrieves quarterly revenue records.",
+            "tables_used": ["sales"],
+            "is_read_only": True,
+        },
+    )
+
+    verification = build_verification_result("SQLAnalystAgent")
+
+    sql_execution_result = {
+        "success": True,
+        "is_read_only": True,
+        "rows": [
+            {"quarter": "Q1", "revenue": 125000},
+            {"quarter": "Q2", "revenue": 150000},
+        ],
+        "row_count": 2,
+        "truncated": False,
+    }
+
+    result = agent.run(
+        user_task="Analyze quarterly revenue",
+        specialist_result=specialist,
+        verification_result=verification,
+        sql_execution_result=sql_execution_result,
+    )
+
+    report = result["output"]
+    findings_text = " ".join(
+        finding["detail"]
+        for finding in report["key_findings"]
+    )
+
+    assert result["status"] == "completed"
+    assert "SQL execution results" in " ".join(
+        finding["title"] for finding in report["key_findings"]
+    )
+    assert "125000" in findings_text
+    assert "150000" in findings_text
+    assert not any(
+        "not executed" in limitation.lower()
+        for limitation in report["limitations"]
+    )

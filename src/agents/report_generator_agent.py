@@ -1,5 +1,4 @@
-
-import json
+﻿import json
 import math
 from typing import Any
 
@@ -22,6 +21,7 @@ class ReportGeneratorAgent:
         user_task: str,
         specialist_result: dict[str, Any],
         verification_result: dict[str, Any],
+        sql_execution_result: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(user_task, str) or not user_task.strip():
             raise ValueError("User task cannot be empty.")
@@ -86,9 +86,17 @@ class ReportGeneratorAgent:
         if specialist_output.get("agent_name") != specialist_name:
             raise ValueError("Specialist output identity is invalid.")
 
+        if sql_execution_result is not None and (
+            specialist_name != "SQLAnalystAgent"
+        ):
+            raise ValueError(
+                "SQL execution results can only accompany SQL analysis."
+            )
+
         findings, limitations = self._build_report_context(
             specialist_name,
             specialist_output,
+            sql_execution_result,
         )
 
         verification_warnings = verification_output.get("warnings", [])
@@ -159,6 +167,7 @@ class ReportGeneratorAgent:
     def _build_report_context(
         specialist_name: str,
         output: dict[str, Any],
+        sql_execution_result: dict[str, Any] | None = None,
     ) -> tuple[list[ReportFinding], list[str]]:
         findings: list[ReportFinding] = []
         limitations: list[str] = []
@@ -225,7 +234,10 @@ class ReportGeneratorAgent:
                 or not isinstance(explanation, str)
                 or not explanation.strip()
                 or not isinstance(tables, list)
-                or not all(isinstance(table, str) for table in tables)
+                or not all(
+                    isinstance(table, str) and table.strip()
+                    for table in tables
+                )
                 or output.get("is_read_only") is not True
             ):
                 raise ValueError("SQL analysis output is invalid.")
@@ -241,10 +253,80 @@ class ReportGeneratorAgent:
                 )
             )
 
-            limitations.append(
-                "The SQL query was validated but not executed. "
-                "No database result or revenue figure is claimed."
-            )
+            if sql_execution_result is None:
+                limitations.append(
+                    "The SQL query was validated but not executed. "
+                    "No database result or revenue figure is claimed."
+                )
+            else:
+                if not isinstance(sql_execution_result, dict):
+                    raise TypeError(
+                        "SQL execution result must be a dictionary."
+                    )
+
+                if sql_execution_result.get("success") is not True:
+                    raise ValueError(
+                        "SQL execution result does not indicate success."
+                    )
+
+                if sql_execution_result.get("is_read_only") is not True:
+                    raise ValueError(
+                        "SQL execution result is not confirmed read-only."
+                    )
+
+                rows = sql_execution_result.get("rows")
+                row_count = sql_execution_result.get("row_count")
+                truncated = sql_execution_result.get("truncated")
+
+                if not isinstance(rows, list) or not all(
+                    isinstance(row, dict) for row in rows
+                ):
+                    raise ValueError("SQL execution rows are invalid.")
+
+                if not isinstance(row_count, int) or isinstance(
+                    row_count, bool
+                ):
+                    raise ValueError("SQL execution row count is invalid.")
+
+                if row_count != len(rows):
+                    raise ValueError(
+                        "SQL execution row count does not match returned rows."
+                    )
+
+                if not isinstance(truncated, bool):
+                    raise ValueError(
+                        "SQL execution truncation status is invalid."
+                    )
+
+                try:
+                    rows_json = json.dumps(
+                        rows,
+                        default=str,
+                        allow_nan=False,
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "SQL execution rows cannot be serialized safely."
+                    ) from exc
+
+                findings.append(
+                    ReportFinding(
+                        title="SQL execution results",
+                        detail=(
+                            f"The read-only SQL query executed successfully "
+                            f"and returned {row_count} row(s). "
+                            f"Returned data: {rows_json}"
+                        ),
+                        source_agent=specialist_name,
+                    )
+                )
+
+                if truncated:
+                    limitations.append(
+                        "SQL results were truncated by the configured "
+                        "maximum row limit. The report contains only "
+                        "the returned rows."
+                    )
 
         elif specialist_name == "PythonAnalystAgent":
             metrics = output.get("key_metrics")

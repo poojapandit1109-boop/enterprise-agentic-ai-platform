@@ -266,10 +266,17 @@ def report_generator_node(state: AgentState) -> dict:
 
     agent = ReportGeneratorAgent()
 
+    tool_results = state.get("tool_results", [])
+    sql_execution_result = None
+
+    if specialist_result.get("agent_name") == "SQLAnalystAgent" and tool_results:
+            sql_execution_result = tool_results[-1]
+
     report_result = agent.run(
         user_task=state["user_task"],
         specialist_result=specialist_result,
         verification_result=verification_result,
+        sql_execution_result=sql_execution_result,
     )
 
     report = report_result["output"]
