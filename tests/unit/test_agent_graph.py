@@ -293,3 +293,95 @@ def test_agent_graph_routes_empty_task_to_end():
     assert "User task cannot be empty." in result["errors"]
     assert "final_response" not in result
     assert "verification_result" not in result
+def test_sql_execution_completes_end_to_end_with_executed_results(
+    monkeypatch,
+):
+    """Exercise the complete SQL workflow without a live database."""
+
+    from src.orchestration import sql_execution
+
+    class FakeRegistry:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, agent_name, tool_name, **kwargs):
+            self.calls.append(
+                {
+                    "agent_name": agent_name,
+                    "tool_name": tool_name,
+                    **kwargs,
+                }
+            )
+
+            return {
+                "success": True,
+                "is_read_only": True,
+                "query": kwargs["query"],
+                "tables_used": ["customers"],
+                "row_count": 2,
+                "truncated": False,
+                "rows": [
+                    {
+                        "id": 1,
+                        "name": "Customer Alpha",
+                        "city": "Mumbai",
+                    },
+                    {
+                        "id": 2,
+                        "name": "Customer Beta",
+                        "city": "Pune",
+                    },
+                ],
+            }
+
+    fake_registry = FakeRegistry()
+
+    monkeypatch.setattr(
+        sql_execution,
+        "build_tool_registry",
+        lambda **kwargs: fake_registry,
+    )
+
+    result = agent_graph.invoke(
+        {
+            "user_task": "Analyze quarterly revenue",
+            "agent_results": [],
+            "errors": [],
+            "enable_sql_execution": True,
+        }
+    )
+
+    # The complete workflow must finish successfully.
+    assert result["workflow_status"] == "completed"
+
+    # Specialist analysis and independent verification must pass.
+    assert result["agent_results"][0]["agent_name"] == "SQLAnalystAgent"
+    assert result["verification_result"]["output"]["status"] == "passed"
+
+    # The fake SQL registry must be called exactly once.
+    assert len(fake_registry.calls) == 1
+    assert fake_registry.calls[0]["agent_name"] == "SQLAnalystAgent"
+    assert fake_registry.calls[0]["tool_name"] == "read_only_sql"
+    assert fake_registry.calls[0]["query"] == "SELECT * FROM customers"
+
+    # Actual SQL execution results must be stored in graph state.
+    assert len(result["tool_results"]) == 1
+    assert result["tool_results"][0]["success"] is True
+    assert result["tool_results"][0]["row_count"] == 2
+
+    # The report must include the executed database rows.
+    report = result["report_result"]["output"]
+    findings_text = " ".join(
+        f"{finding['title']} {finding['detail']}"
+        for finding in report["key_findings"]
+    )
+
+    assert "SQL execution results" in findings_text
+    assert "Customer Alpha" in findings_text
+    assert "Customer Beta" in findings_text
+    assert "Mumbai" in findings_text
+    assert "Pune" in findings_text
+
+    # The final response must contain the executive report.
+    assert "EXECUTIVE REPORT:" in result["final_response"]
+    assert "Customer Alpha" in result["final_response"]
