@@ -180,3 +180,104 @@ def test_cli_records_runs_and_displays_trend(
     assert "No previous run available" in first_output
     assert '"trend": "unchanged"' in second_output
     assert len(history) == 2
+
+def test_cli_fails_when_accuracy_is_below_minimum(
+    tmp_path,
+    monkeypatch,
+):
+    output_file = tmp_path / "evaluation-report.json"
+    history_file = tmp_path / "evaluation-history.json"
+
+    summary = make_summary(
+        accuracy=0.85,
+        passed_cases=3,
+        failed_cases=0,
+    )
+
+    evaluation_mock = SimpleNamespace(
+        to_summary=lambda: summary,
+    )
+
+    monkeypatch.setattr(
+        run_evaluation,
+        "run_dataset_evaluation",
+        lambda: evaluation_mock,
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_evaluation",
+            "--output",
+            str(output_file),
+            "--history",
+            str(history_file),
+            "--min-accuracy",
+            "0.90",
+        ],
+    )
+
+    exit_code = run_evaluation.main()
+
+    saved_report = json.loads(
+        output_file.read_text(encoding="utf-8")
+    )
+
+    assert exit_code == 1
+    assert saved_report["release_gate"]["passed"] is False
+    assert saved_report["release_gate"]["accuracy_below_minimum"] is True
+    assert history_file.exists()
+
+
+def test_cli_fails_when_accuracy_regresses(
+    tmp_path,
+    monkeypatch,
+):
+    output_file = tmp_path / "evaluation-report.json"
+    history_file = tmp_path / "evaluation-history.json"
+
+    previous_summary = make_summary(accuracy=1.0)
+
+    history_file.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": "2026-12-08T10:00:00+00:00",
+                    "summary": previous_summary,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    current_summary = make_summary(accuracy=0.9)
+
+    evaluation_mock = SimpleNamespace(
+        to_summary=lambda: current_summary,
+    )
+
+    monkeypatch.setattr(
+        run_evaluation,
+        "run_dataset_evaluation",
+        lambda: evaluation_mock,
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_evaluation",
+            "--output",
+            str(output_file),
+            "--history",
+            str(history_file),
+        ],
+    )
+
+    exit_code = run_evaluation.main()
+
+    saved_report = json.loads(
+        output_file.read_text(encoding="utf-8")
+    )
+
+    assert exit_code == 1
+    assert saved_report["release_gate"]["passed"] is False
+    assert saved_report["release_gate"]["regression_detected"] is True
+    assert saved_report["release_gate"]["trend"] == "regressed"

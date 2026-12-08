@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from src.evaluation import run_dataset_evaluation
+from src.evaluation.gates import evaluate_release_gate
 from src.evaluation.history import (
     DEFAULT_HISTORY_PATH,
     compare_evaluation_runs,
@@ -14,7 +15,7 @@ from src.evaluation.history import (
 
 
 def main() -> int:
-    """Run evaluation, export its report, and record evaluation history."""
+    """Run evaluation and enforce release-quality gates."""
 
     parser = argparse.ArgumentParser(
         description="Run the enterprise agentic AI evaluation pipeline."
@@ -31,6 +32,12 @@ def main() -> int:
         default=DEFAULT_HISTORY_PATH,
         help="Path where evaluation history will be stored.",
     )
+    parser.add_argument(
+        "--min-accuracy",
+        type=float,
+        default=0.80,
+        help="Minimum expected-outcome accuracy required for release.",
+    )
     args = parser.parse_args()
 
     print("Starting enterprise agent evaluation...")
@@ -40,6 +47,23 @@ def main() -> int:
 
     result = run_dataset_evaluation()
     summary = result.to_summary()
+
+    comparison = None
+
+    if previous_history:
+        previous_summary = previous_history[-1]["summary"]
+        comparison = compare_evaluation_runs(
+            previous_summary,
+            summary,
+        )
+
+    release_gate = evaluate_release_gate(
+        summary,
+        comparison=comparison,
+        minimum_accuracy=args.min_accuracy,
+    )
+
+    summary["release_gate"] = release_gate
 
     report_json = json.dumps(
         summary,
@@ -67,19 +91,21 @@ def main() -> int:
     print(f"Evaluation history saved to: {args.history}")
     print(f"Recorded at: {recorded_entry['timestamp']}")
 
-    if previous_history:
-        previous_summary = previous_history[-1]["summary"]
-        comparison = compare_evaluation_runs(
-            previous_summary,
-            summary,
-        )
-
+    if comparison is not None:
         print("\nEvaluation trend:")
         print(json.dumps(comparison, indent=4))
     else:
         print("\nEvaluation trend: No previous run available.")
 
-    return 0 if summary["evaluation_passed"] else 1
+    print("\nRelease gate:")
+    print(json.dumps(release_gate, indent=4))
+
+    if release_gate["passed"]:
+        print("\nRelease gate PASSED.")
+        return 0
+
+    print("\nRelease gate FAILED.")
+    return 1
 
 
 if __name__ == "__main__":
