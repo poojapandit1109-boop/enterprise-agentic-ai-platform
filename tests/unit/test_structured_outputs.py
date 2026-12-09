@@ -16,7 +16,6 @@ from src.llm.structured_outputs import (
     SQLAnalysisOutput,
 )
 
-
 # --------------------------------------------------
 # Research Agent tests
 # --------------------------------------------------

@@ -4,7 +4,6 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from src.config import get_settings
 
-
 settings = get_settings()
 
 engine = create_engine(
@@ -24,7 +23,6 @@ SessionLocal = sessionmaker(
 
 class Base(DeclarativeBase):
     """Base class for SQLAlchemy database models."""
-    pass
 
 
 def get_db():

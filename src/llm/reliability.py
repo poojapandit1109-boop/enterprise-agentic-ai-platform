@@ -104,7 +104,7 @@ class ReliableLLMClient(BaseLLMClient):
                 RetryableLLMError,
                 TimeoutError,
                 ConnectionError,
-            ) as exc:
+            ):
 
                 if attempt == self.retry_policy.max_attempts:
                     break

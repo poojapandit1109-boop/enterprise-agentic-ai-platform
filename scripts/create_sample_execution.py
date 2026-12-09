@@ -3,8 +3,8 @@ from uuid import UUID
 
 from src.database.connection import SessionLocal
 from src.database.repository import (
-    get_task,
     create_agent_execution,
+    get_task,
 )
 
 TASK_ID = UUID("f26780c9-3874-41b2-98db-b8852e280e4a")

@@ -2,3 +2,6 @@
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "--import-mode=importlib"
+
+[tool.ruff.lint]
+extend-ignore = ["B008", "BLE001"]

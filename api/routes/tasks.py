@@ -4,21 +4,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from api.schemas.tasks import (
+    AgentExecutionResponse,
+    TaskCreate,
+    TaskResponse,
+    TaskStatusUpdate,
+)
 from src.database.connection import get_db
 from src.database.repository import (
     create_task,
+    delete_task,
+    get_agent_executions,
     get_task,
     update_task_status,
-    create_agent_execution,
-    get_agent_executions,
-    delete_task,
-)
-
-from api.schemas.tasks import (
-    TaskCreate,
-    TaskStatusUpdate,
-    TaskResponse,
-    AgentExecutionResponse,
 )
 
 router = APIRouter(

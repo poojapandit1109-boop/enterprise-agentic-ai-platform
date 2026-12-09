@@ -1,4 +1,4 @@
-﻿"""Reusable evaluation runner for agentic workflows."""
+"""Reusable evaluation runner for agentic workflows."""
 
 from typing import Any
 
@@ -102,7 +102,7 @@ def run_evaluation(
 
             result = dict(result)
 
-        except Exception as exc:  # noqa: BLE001 - isolate individual workflow failures
+        except Exception as exc:
             result = {
                 "workflow_status": "failed",
                 "errors": [
@@ -124,4 +124,3 @@ def run_evaluation(
         workflow_results=workflow_results,
         failed_case_ids=failed_case_ids,
     )
-

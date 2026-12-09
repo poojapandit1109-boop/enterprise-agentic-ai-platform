@@ -1,13 +1,13 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from src.config import get_settings
-from src.database.connection import check_database_connection
-from src.database.redis_client import check_redis_connection
 from api.schemas.health import (
     LivenessResponse,
     ReadinessResponse,
 )
+from src.config import get_settings
+from src.database.connection import check_database_connection
+from src.database.redis_client import check_redis_connection
 
 router = APIRouter(prefix="/health", tags=["Health"])
 

@@ -5,9 +5,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from src.config import get_settings
-from src.database.connection import Base
 from src.database import models  # noqa: F401
-
+from src.database.connection import Base
 
 config = context.config
 

@@ -1,11 +1,9 @@
 
 from fastapi import FastAPI
 
-from src.config import get_settings
-
 from api.routes.health import router as health_router
 from api.routes.tasks import router as tasks_router
-
+from src.config import get_settings
 
 settings = get_settings()
 
