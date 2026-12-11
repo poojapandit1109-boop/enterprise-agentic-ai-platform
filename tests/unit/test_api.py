@@ -300,3 +300,101 @@ def test_delete_task_returns_404_when_task_does_not_exist(
     )
 
     assert response.status_code == 404
+
+
+def test_create_task_strips_surrounding_title_whitespace(client, monkeypatch):
+    """Task titles should be trimmed before being saved."""
+
+    captured = {}
+
+    def create_mock(**kwargs):
+        captured.update(kwargs)
+        return make_task(title=kwargs["title"])
+
+    monkeypatch.setattr(
+        "api.routes.tasks.create_task",
+        create_mock,
+    )
+
+    response = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "  Analyze customer churn  ",
+            "input_data": {},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["title"] == "Analyze customer churn"
+    assert captured["title"] == "Analyze customer churn"
+
+
+def test_create_task_rejects_whitespace_only_title(client):
+    """Whitespace-only titles should fail validation."""
+
+    response = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "     ",
+            "input_data": {},
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_task_rejects_unexpected_fields(client):
+    """Task creation should reject unknown request fields."""
+
+    response = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Analyze customer churn",
+            "input_data": {},
+            "unexpected_field": "not allowed",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_task_status_rejects_unexpected_fields(client):
+    """Status updates should reject unknown request fields."""
+
+    response = client.patch(
+        f"/api/v1/tasks/{uuid4()}/status",
+        json={
+            "status": "completed",
+            "unexpected_field": "not allowed",
+        },
+    )
+
+    assert response.status_code == 422
+
+def test_unexpected_exception_returns_safe_500_response(monkeypatch):
+    """Unexpected exceptions should return a safe error response."""
+
+    def raise_unexpected_error():
+        raise RuntimeError("Sensitive internal database details")
+
+    monkeypatch.setattr(
+        "api.routes.health.check_database_connection",
+        raise_unexpected_error,
+    )
+
+    with TestClient(
+        app,
+        raise_server_exceptions=False,
+    ) as test_client:
+        response = test_client.get("/health/ready")
+
+    assert response.status_code == 500
+
+    assert response.json() == {
+        "error": {
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected error occurred.",
+        }
+    }
+
+    assert "Sensitive internal database details" not in response.text

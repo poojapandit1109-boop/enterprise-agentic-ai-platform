@@ -1,6 +1,8 @@
+﻿"""FastAPI application entry point."""
 
 from fastapi import FastAPI
 
+from api.exception_handlers import handle_unexpected_exception
 from api.routes.health import router as health_router
 from api.routes.tasks import router as tasks_router
 from src.config import get_settings
@@ -16,6 +18,11 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+)
+
+app.add_exception_handler(
+    Exception,
+    handle_unexpected_exception,
 )
 
 # Register API routers
