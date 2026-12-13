@@ -10,6 +10,14 @@ from src.llm.prompts import get_prompt
 from src.llm.structured_client import generate_structured_output
 from src.llm.structured_outputs import PythonAnalysisOutput
 from src.orchestration.state import AgentResult
+from src.security.agent_input_validation import (
+    validate_dataset_records,
+    validate_required_text,
+)
+from src.security.prompt_injection import (
+    UnsafeInputError,
+    inspect_untrusted_input,
+)
 
 
 class PythonAnalystAgent:
@@ -30,18 +38,26 @@ class PythonAnalystAgent:
         objective: str,
         records: list[dict[str, Any]],
     ) -> AgentResult:
-        if not isinstance(objective, str) or not objective.strip():
-            raise ValueError("Analysis objective cannot be empty.")
+        clean_objective = validate_required_text(
+            objective,
+            field_name="Analysis objective",
+        )
 
-        if not isinstance(records, list) or not records:
-            raise ValueError("Analysis dataset cannot be empty.")
+        inspection = inspect_untrusted_input(clean_objective)
 
-        analysis = analyze_dataframe(records)
+        if inspection.is_suspicious:
+            raise UnsafeInputError(
+                "Analysis objective contains suspicious instructions."
+            )
+
+        validated_records = validate_dataset_records(records)
+
+        analysis = analyze_dataframe(validated_records)
 
         data_description = self._build_data_description(analysis)
 
         prompt = self.prompt_template.render(
-            objective=objective,
+            objective=clean_objective,
             data_description=data_description,
         )
 
@@ -54,7 +70,7 @@ class PythonAnalystAgent:
         if not isinstance(result, PythonAnalysisOutput):
             raise TypeError("Invalid Python Analyst output.")
 
-        if result.objective != objective:
+        if result.objective != clean_objective:
             raise ValueError("LLM output objective does not match the request.")
 
         if result.key_metrics != analysis["key_metrics"]:

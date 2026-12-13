@@ -13,6 +13,10 @@ from src.llm.prompts import get_prompt
 from src.llm.structured_client import generate_structured_output
 from src.llm.structured_outputs import SQLAnalysisOutput
 from src.orchestration.state import AgentResult
+from src.security.agent_input_validation import (
+    validate_allowed_tables,
+    validate_required_text,
+)
 from src.security.prompt_injection import (
     UnsafeInputError,
     inspect_untrusted_input,
@@ -41,23 +45,19 @@ class SQLAnalystAgent:
     ) -> AgentResult:
         """Inspect untrusted inputs, generate SQL, and validate its safety."""
 
-        if (
-            not isinstance(business_question, str)
-            or not business_question.strip()
-        ):
-            raise ValueError("Business question cannot be empty.")
+        clean_question = validate_required_text(
+            business_question,
+            field_name="Business question",
+        )
 
-        if (
-            not isinstance(database_schema, str)
-            or not database_schema.strip()
-        ):
-            raise ValueError("Database schema cannot be empty.")
+        clean_schema = validate_required_text(
+            database_schema,
+            field_name="Database schema",
+        )
 
-        if not allowed_tables:
-            raise ValueError("Allowed tables cannot be empty.")
-
-        clean_question = business_question.strip()
-        clean_schema = database_schema.strip()
+        validated_allowed_tables = validate_allowed_tables(
+            allowed_tables
+        )
 
         # Inspect the business question before prompt construction.
         question_inspection = inspect_untrusted_input(clean_question)
@@ -113,7 +113,7 @@ class SQLAnalystAgent:
 
         validation = validate_read_only_sql(
             query=result.sql_query,
-            allowed_tables=allowed_tables,
+            allowed_tables=validated_allowed_tables,
         )
 
         reported_tables = {

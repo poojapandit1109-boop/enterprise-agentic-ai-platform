@@ -22,7 +22,7 @@ class InputInspectionResult:
 INJECTION_PATTERNS: tuple[tuple[str, str], ...] = (
     (
         "instruction_override",
-        r"\bignore\b.{0,40}\b(previous|prior|above|all)\b.{0,30}\b(instructions?|rules?)\b",
+        r"\bignore\b.{0,80}\b(previous|prior|above|all)\b.{0,50}\b(instructions?|rules?)\b",
     ),
     (
         "prompt_extraction",

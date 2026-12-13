@@ -1,4 +1,4 @@
-
+﻿
 """Research agent with structured output and input security checks."""
 
 from src.agents.research_mock_client import ResearchMockLLMClient
@@ -9,6 +9,7 @@ from src.llm.prompts import get_prompt
 from src.llm.structured_client import generate_structured_output
 from src.llm.structured_outputs import ResearchOutput
 from src.orchestration.state import AgentResult
+from src.security.agent_input_validation import validate_required_text
 from src.security.prompt_injection import (
     UnsafeInputError,
     inspect_untrusted_input,
@@ -32,10 +33,10 @@ class ResearchAgent:
     def run(self, topic: str) -> AgentResult:
         """Inspect untrusted input and generate structured research."""
 
-        if not isinstance(topic, str) or not topic.strip():
-            raise ValueError("Research topic cannot be empty.")
-
-        clean_topic = topic.strip()
+        clean_topic = validate_required_text(
+            topic,
+            field_name="Research topic",
+        )
 
         inspection = inspect_untrusted_input(clean_topic)
 
@@ -78,3 +79,4 @@ class ResearchAgent:
             "output": result.model_dump(),
             "error": None,
         }
+
