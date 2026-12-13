@@ -174,10 +174,51 @@ def test_invalid_parameter_names_are_rejected(
     sql_tool,
     mock_engine,
 ):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         sql_tool.execute(
             "SELECT id FROM customers",
             parameters={123: "invalid"},
+        )
+
+    mock_engine.connect.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"description": "x" * 12_001},
+        {"amount": float("nan")},
+        {"nested": {"value": "invalid"}},
+        {"invalid-name": "value"},
+    ],
+)
+def test_unsafe_parameter_values_are_rejected_before_database_access(
+    sql_tool,
+    mock_engine,
+    parameters,
+):
+    with pytest.raises((TypeError, ValueError)):
+        sql_tool.execute(
+            "SELECT id FROM customers",
+            parameters=parameters,
+        )
+
+    mock_engine.connect.assert_not_called()
+
+
+def test_too_many_parameters_are_rejected_before_database_access(
+    sql_tool,
+    mock_engine,
+):
+    parameters = {
+        f"parameter_{index}": index
+        for index in range(101)
+    }
+
+    with pytest.raises(ValueError):
+        sql_tool.execute(
+            "SELECT id FROM customers",
+            parameters=parameters,
         )
 
     mock_engine.connect.assert_not_called()

@@ -1,5 +1,4 @@
-
-"""Secure, read-only SQL execution tool for SQLAnalystAgent."""
+﻿"""Secure, read-only SQL execution tool for SQLAnalystAgent."""
 
 from typing import Any
 
@@ -7,6 +6,7 @@ from sqlalchemy import Engine, create_engine, text
 
 from src.agents.sql_validator import validate_read_only_sql
 from src.config import get_settings
+from src.security.tool_input_validation import validate_sql_parameters
 
 
 class ReadOnlySQLTool:
@@ -41,7 +41,6 @@ class ReadOnlySQLTool:
         self.allowed_tables = frozenset(allowed_tables)
         self.max_rows = max_rows
         self.statement_timeout_ms = statement_timeout_ms
-
         self._owns_engine = database_engine is None
 
         if database_engine is not None:
@@ -76,14 +75,9 @@ class ReadOnlySQLTool:
                 "Read-only SQL execution is supported only on PostgreSQL."
             )
 
-        if parameters is None:
-            parameters = {}
-
-        if not isinstance(parameters, dict):
-            raise TypeError("SQL parameters must be a dictionary.")
-
-        if not all(isinstance(key, str) for key in parameters):
-            raise ValueError("SQL parameter names must be strings.")
+        validated_parameters = validate_sql_parameters(
+            {} if parameters is None else parameters
+        )
 
         validation = validate_read_only_sql(
             query=query,
@@ -92,9 +86,7 @@ class ReadOnlySQLTool:
         )
 
         with self.engine.connect() as connection, connection.begin():
-            connection.exec_driver_sql(
-                "SET TRANSACTION READ ONLY"
-            )
+            connection.exec_driver_sql("SET TRANSACTION READ ONLY")
 
             connection.exec_driver_sql(
                 f"SET LOCAL statement_timeout = "
@@ -103,11 +95,10 @@ class ReadOnlySQLTool:
 
             result = connection.execute(
                 text(validation.normalized_query),
-                parameters,
+                validated_parameters,
             )
 
             rows = result.mappings().fetchmany(self.max_rows + 1)
-
             truncated = len(rows) > self.max_rows
             rows = rows[: self.max_rows]
 
