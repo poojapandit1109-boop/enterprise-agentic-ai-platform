@@ -118,6 +118,49 @@ class EvaluationMetrics(BaseModel):
         }
 
 
+
+def _validate_agent_result_section(
+    result: dict[str, Any],
+    field_name: str,
+    workflow_index: int,
+) -> None:
+    """Validate the structure of an optional agent result section."""
+
+    section = result.get(field_name)
+
+    if section is None:
+        return
+
+    location = f"{field_name} at workflow index {workflow_index}"
+
+    if not isinstance(section, dict):
+        raise TypeError(f"{location} must be a dictionary.")
+
+    if "agent_name" in section:
+        agent_name = section["agent_name"]
+        if not isinstance(agent_name, str) or not agent_name.strip():
+            raise TypeError(f"{location}.agent_name must be a non-empty string.")
+
+    if "status" in section and not isinstance(section["status"], str):
+        raise TypeError(f"{location}.status must be a string.")
+
+    if "output" in section and not isinstance(section["output"], dict):
+        raise TypeError(f"{location}.output must be a dictionary.")
+
+    if "error" in section:
+        error = section["error"]
+        if error is not None and not isinstance(error, str):
+            raise TypeError(f"{location}.error must be a string or None.")
+
+    output = section.get("output")
+    if (
+        isinstance(output, dict)
+        and "status" in output
+        and not isinstance(output["status"], str)
+    ):
+        raise TypeError(f"{location}.output.status must be a string.")
+
+
 def evaluate_workflows(
     workflow_results: list[dict[str, Any]],
 ) -> EvaluationMetrics:
@@ -144,6 +187,17 @@ def evaluate_workflows(
             raise TypeError(
                 f"Workflow result at index {index} must be a dictionary."
             )
+
+        _validate_agent_result_section(
+            result,
+            "verification_result",
+            index,
+        )
+        _validate_agent_result_section(
+            result,
+            "report_result",
+            index,
+        )
 
         workflow_status = result.get("workflow_status")
 

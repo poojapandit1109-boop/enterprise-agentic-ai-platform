@@ -324,3 +324,55 @@ def test_expanded_metrics_summary_is_json_serializable():
     assert summary["task_failure_rate"] == 0.5
     assert summary["verification_rejection_rate"] == 0.5
     assert json.loads(json.dumps(summary)) == summary
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["verification_result", "report_result"],
+)
+@pytest.mark.parametrize("value", ["invalid", [], 42])
+def test_invalid_nested_agent_result_sections_are_rejected(field, value):
+    with pytest.raises(TypeError, match="must be a dictionary"):
+        evaluate_workflows([{field: value}])
+
+
+@pytest.mark.parametrize(
+    ("field", "section"),
+    [
+        ("verification_result", {"output": "invalid"}),
+        ("report_result", {"output": []}),
+        ("verification_result", {"agent_name": 42}),
+        ("report_result", {"status": 42}),
+        ("verification_result", {"error": 42}),
+        ("report_result", {"output": {"status": 42}}),
+    ],
+)
+def test_invalid_nested_agent_result_fields_are_rejected(field, section):
+    with pytest.raises(TypeError):
+        evaluate_workflows([{field: section}])
+
+
+def test_optional_agent_result_sections_accept_none():
+    metrics = evaluate_workflows([
+        {
+            "verification_result": None,
+            "report_result": None,
+        }
+    ])
+
+    assert metrics.total_tasks == 1
+    assert metrics.verification_passed == 0
+    assert metrics.reports_generated == 0
+
+
+def test_abbreviated_agent_result_sections_remain_supported():
+    metrics = evaluate_workflows([
+        {
+            "verification_result": {"output": {"status": "passed"}},
+            "report_result": {"status": "completed", "output": {}},
+        }
+    ])
+
+    assert metrics.verification_passed == 1
+    assert metrics.reports_generated == 1
+
