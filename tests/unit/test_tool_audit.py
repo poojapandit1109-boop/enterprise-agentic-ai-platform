@@ -261,3 +261,89 @@ def test_record_audit_event_handles_logging_failure(monkeypatch):
         "success",
         1.0,
     )
+
+@pytest.mark.parametrize(
+    "status",
+    [None, 123, [], {}, "unknown"],
+)
+def test_invalid_status_types_and_values_are_rejected(status):
+    with pytest.raises(ValueError, match="Invalid tool audit status"):
+        create_tool_audit_event(
+            "SQLAnalystAgent",
+            "read_only_sql",
+            status,
+            1.0,
+        )
+
+
+@pytest.mark.parametrize(
+    "duration",
+    [float("nan"), float("inf"), float("-inf")],
+)
+def test_non_finite_duration_is_rejected(duration):
+    with pytest.raises(ValueError, match="finite"):
+        create_tool_audit_event(
+            "SQLAnalystAgent",
+            "read_only_sql",
+            "success",
+            duration,
+        )
+
+
+@pytest.mark.parametrize(
+    "duration",
+    [True, False, "1.0", None],
+)
+def test_invalid_duration_types_are_rejected(duration):
+    with pytest.raises(TypeError, match="numeric"):
+        create_tool_audit_event(
+            "SQLAnalystAgent",
+            "read_only_sql",
+            "success",
+            duration,
+        )
+
+
+def test_boolean_duration_is_rejected():
+    with pytest.raises(TypeError):
+        create_tool_audit_event(
+            "SQLAnalystAgent",
+            "read_only_sql",
+            "success",
+            True,
+        )
+
+
+def test_error_type_is_bounded():
+    event = create_tool_audit_event(
+        "SQLAnalystAgent",
+        "read_only_sql",
+        "failure",
+        1.0,
+        error_type="E" * 200,
+    )
+
+    assert len(event["error_type"]) == 128
+
+
+def test_error_type_whitespace_is_normalized():
+    event = create_tool_audit_event(
+        "SQLAnalystAgent",
+        "read_only_sql",
+        "failure",
+        1.0,
+        error_type="  RuntimeError  ",
+    )
+
+    assert event["error_type"] == "RuntimeError"
+
+
+def test_valid_integer_duration_is_accepted():
+    event = create_tool_audit_event(
+        "SQLAnalystAgent",
+        "read_only_sql",
+        "success",
+        10,
+    )
+
+    assert event["duration_ms"] == 10.0

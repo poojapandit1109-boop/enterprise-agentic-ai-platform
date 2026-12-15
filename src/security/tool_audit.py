@@ -1,12 +1,14 @@
-"""Structured, privacy-safe audit logging for tool executions."""
+﻿"""Structured, privacy-safe audit logging for tool executions."""
 
 import json
 import logging
+import math
 from datetime import UTC, datetime
 from uuid import uuid4
 
 AUDIT_LOGGER_NAME = "enterprise_agentic_ai.tool_audit"
 MAX_AUDIT_IDENTIFIER_LENGTH = 128
+MAX_AUDIT_ERROR_TYPE_LENGTH = 128
 
 audit_logger = logging.getLogger(AUDIT_LOGGER_NAME)
 
@@ -34,14 +36,35 @@ def create_tool_audit_event(
 ) -> dict:
     """Create a structured audit event without sensitive tool payloads."""
 
-    if status not in {"success", "failure", "denied"}:
+    if not isinstance(status, str) or status not in {
+        "success",
+        "failure",
+        "denied",
+    }:
         raise ValueError("Invalid tool audit status.")
+
+    if isinstance(duration_ms, bool) or not isinstance(
+        duration_ms,
+        (int, float),
+    ):
+        raise TypeError("Audit duration must be a numeric value.")
+
+    try:
+        is_finite = math.isfinite(duration_ms)
+    except (OverflowError, ValueError):
+        is_finite = False
+
+    if not is_finite:
+        raise ValueError("Audit duration must be finite.")
 
     if duration_ms < 0:
         raise ValueError("Audit duration cannot be negative.")
 
-    if error_type is not None and not isinstance(error_type, str):
-        raise TypeError("Audit error_type must be a string or None.")
+    if error_type is not None:
+        if not isinstance(error_type, str):
+            raise TypeError("Audit error_type must be a string or None.")
+
+        error_type = error_type.strip()[:MAX_AUDIT_ERROR_TYPE_LENGTH]
 
     return {
         "event_id": str(uuid4()),
