@@ -237,3 +237,146 @@ def test_runner_returns_empty_metrics_for_no_cases():
     assert result.failed_case_ids == []
     assert result.to_summary()["workflow_results_count"] == 0
 
+
+@pytest.mark.parametrize(
+    "invalid_status",
+    ["unknown", 123, None, True],
+)
+def test_runner_rejects_invalid_workflow_status(invalid_status):
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": invalid_status,
+                "agent_results": [],
+                "errors": [],
+            }
+        ]
+    )
+
+    result = run_evaluation(
+        [make_case("case-001", "Analyze revenue")],
+        graph=graph,
+    )
+
+    assert result.workflow_results[0]["workflow_status"] == "failed"
+    assert "invalid workflow_status" in result.workflow_results[0]["errors"][0]
+    assert result.failed_case_ids == ["case-001"]
+
+
+@pytest.mark.parametrize(
+    "invalid_errors",
+    ["not-a-list", {}, [1], [None]],
+)
+def test_runner_rejects_invalid_workflow_errors(invalid_errors):
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": "completed",
+                "errors": invalid_errors,
+            }
+        ]
+    )
+
+    result = run_evaluation(
+        [make_case("case-001", "Analyze revenue")],
+        graph=graph,
+    )
+
+    assert result.workflow_results[0]["workflow_status"] == "failed"
+    assert "errors must be a list of strings" in (
+        result.workflow_results[0]["errors"][0]
+    )
+
+
+@pytest.mark.parametrize(
+    "invalid_agent_results",
+    ["not-a-list", {}, ["not-a-dictionary"], [None]],
+)
+def test_runner_rejects_invalid_agent_results(invalid_agent_results):
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": "completed",
+                "agent_results": invalid_agent_results,
+            }
+        ]
+    )
+
+    result = run_evaluation(
+        [make_case("case-001", "Analyze revenue")],
+        graph=graph,
+    )
+
+    assert result.workflow_results[0]["workflow_status"] == "failed"
+    assert "agent_results must be a list of dictionaries" in (
+        result.workflow_results[0]["errors"][0]
+    )
+
+
+def test_runner_continues_after_invalid_workflow_output():
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": "invalid",
+                "agent_results": [],
+            },
+            successful_workflow_result(),
+        ]
+    )
+
+    result = run_evaluation(
+        [
+            make_case("case-001", "First task"),
+            make_case("case-002", "Second task"),
+        ],
+        graph=graph,
+    )
+
+    assert len(graph.calls) == 2
+    assert result.workflow_results[0]["workflow_status"] == "failed"
+    assert result.workflow_results[1]["workflow_status"] == "completed"
+    assert result.failed_case_ids == ["case-001"]
+    assert result.metrics.total_tasks == 2
+
+
+def test_runner_accepts_optional_workflow_result_sections():
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": "completed",
+            }
+        ]
+    )
+
+    result = run_evaluation(
+        [make_case("case-001", "Analyze revenue")],
+        graph=graph,
+    )
+
+    assert result.workflow_results[0]["workflow_status"] == "completed"
+    assert result.failed_case_ids == []
+
+
+def test_runner_accepts_abbreviated_agent_results():
+    graph = FakeGraph(
+        results=[
+            {
+                "workflow_status": "completed",
+                "agent_results": [
+                    {
+                        "agent_name": "ResearchAgent",
+                        "status": "completed",
+                    }
+                ],
+            }
+        ]
+    )
+
+    result = run_evaluation(
+        [make_case("case-001", "Research market trends")],
+        graph=graph,
+    )
+
+    assert result.workflow_results[0]["workflow_status"] == "completed"
+    assert result.metrics.completed_tasks == 1
+

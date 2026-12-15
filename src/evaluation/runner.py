@@ -33,6 +33,40 @@ class EvaluationCase(BaseModel):
         return self
 
 
+def _validate_workflow_output(result: dict[str, Any]) -> None:
+    """Validate the basic structure of a workflow result."""
+
+    valid_statuses = {
+        "pending",
+        "running",
+        "completed",
+        "failed",
+        "needs_review",
+    }
+
+    if "workflow_status" in result:
+        status = result["workflow_status"]
+        if not isinstance(status, str) or status not in valid_statuses:
+            raise ValueError("Workflow output contains an invalid workflow_status.")
+
+    if "errors" in result:
+        errors = result["errors"]
+        if not isinstance(errors, list) or any(
+            not isinstance(error, str) for error in errors
+        ):
+            raise TypeError("Workflow output errors must be a list of strings.")
+
+    if "agent_results" in result:
+        agent_results = result["agent_results"]
+        if not isinstance(agent_results, list) or any(
+            not isinstance(agent_result, dict)
+            for agent_result in agent_results
+        ):
+            raise TypeError(
+                "Workflow output agent_results must be a list of dictionaries."
+            )
+
+
 class EvaluationRunResult(BaseModel):
     """Aggregated output from an evaluation run."""
 
@@ -101,6 +135,7 @@ def run_evaluation(
                 )
 
             result = dict(result)
+            _validate_workflow_output(result)
 
         except Exception as exc:
             result = {
