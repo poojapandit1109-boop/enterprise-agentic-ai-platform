@@ -13,8 +13,8 @@ def test_default_dataset_evaluation_passes():
     result = run_dataset_evaluation()
 
     assert isinstance(result, DatasetEvaluationResult)
-    assert result.evaluation_report.total_cases == 3
-    assert result.evaluation_report.passed_cases == 3
+    assert result.evaluation_report.total_cases == 4
+    assert result.evaluation_report.passed_cases == 4
     assert result.evaluation_report.failed_cases == 0
     assert result.evaluation_report.accuracy == 1.0
 
@@ -31,6 +31,7 @@ def test_default_dataset_evaluation_contains_all_cases():
         "research-001",
         "sql-001",
         "python-001",
+        "python-single-row-001",
     ]
 
 
@@ -74,8 +75,8 @@ def test_empty_dataset_returns_empty_evaluation():
 def test_none_dataset_uses_default_dataset():
     result = run_dataset_evaluation(dataset=None)
 
-    assert result.evaluation_report.total_cases == 3
-    assert result.evaluation_report.passed_cases == 3
+    assert result.evaluation_report.total_cases == 4
+    assert result.evaluation_report.passed_cases == 4
 
 
 @pytest.mark.parametrize(
@@ -102,4 +103,6 @@ def test_sql_execution_is_disabled_by_default():
 
     result = run_dataset_evaluation(dataset=dataset)
 
-    assert result.evaluation_report.passed_cases == 3
+    assert result.evaluation_report.passed_cases == 4
+
+

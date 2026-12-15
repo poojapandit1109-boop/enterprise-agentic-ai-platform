@@ -31,14 +31,14 @@ def make_workflow_result(entry: EvaluationDatasetEntry) -> dict:
     }
 
 
-def test_default_dataset_contains_three_unique_cases():
+def test_default_dataset_contains_four_unique_cases():
     dataset = get_default_evaluation_dataset()
 
-    assert len(dataset) == 3
-    assert len({entry.case.case_id for entry in dataset}) == 3
+    assert len(dataset) == 4
+    assert len({entry.case.case_id for entry in dataset}) == 4
     assert {
         entry.case.case_id for entry in dataset
-    } == {"research-001", "sql-001", "python-001"}
+    } == {"research-001", "sql-001", "python-001", "python-single-row-001"}
 
 
 def test_all_expected_outcomes_pass_regardless_of_result_order():
@@ -50,8 +50,8 @@ def test_all_expected_outcomes_pass_regardless_of_result_order():
 
     report = evaluate_expected_outcomes(dataset, workflow_results)
 
-    assert report.total_cases == 3
-    assert report.passed_cases == 3
+    assert report.total_cases == 4
+    assert report.passed_cases == 4
     assert report.failed_cases == 0
     assert report.accuracy == 1.0
     assert all(result.passed for result in report.results)
@@ -77,7 +77,7 @@ def test_mismatched_outcomes_are_reported():
     assert first_result.checks["workflow_status"] is False
     assert first_result.mismatches == ["workflow_status"]
     assert report.failed_cases == 1
-    assert report.accuracy == round(2 / 3, 4)
+    assert report.accuracy == round(3 / 4, 4)
 
 
 def test_missing_workflow_result_fails_that_case():
@@ -163,8 +163,8 @@ def test_report_summary_contains_failed_case_ids():
     report = evaluate_expected_outcomes(dataset, workflow_results)
     summary = report.to_summary()
 
-    assert summary["total_cases"] == 3
-    assert summary["passed_cases"] == 2
+    assert summary["total_cases"] == 4
+    assert summary["passed_cases"] == 3
     assert summary["failed_cases"] == 1
     assert summary["failed_case_ids"] == ["sql-001"]
 
@@ -208,4 +208,6 @@ def test_expected_outcome_preserves_failed_workflow_and_report_statuses():
 
     assert updated.workflow_status == "failed"
     assert updated.report_status == "failed"
+
+
 

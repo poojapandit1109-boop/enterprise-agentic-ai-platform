@@ -41,6 +41,10 @@ def get_default_evaluation_dataset() -> list[EvaluationDatasetEntry]:
         {"customer_id": 4, "monthly_spend": 400, "churned": 1},
     ]
 
+    single_row_records = [
+        {"customer_id": 5, "monthly_spend": 250, "churned": 0},
+    ]
+
     return [
         EvaluationDatasetEntry(
             case=EvaluationCase(
@@ -81,6 +85,23 @@ def get_default_evaluation_dataset() -> list[EvaluationDatasetEntry]:
                 input_state={
                     "user_task": "Calculate average customer churn",
                     "analysis_records": sample_records,
+                    "agent_results": [],
+                    "errors": [],
+                },
+            ),
+            expected=ExpectedOutcome(
+                workflow_status="needs_review",
+                expected_agent="PythonAnalystAgent",
+                verification_status="needs_review",
+                report_status="needs_review",
+            ),
+        ),
+        EvaluationDatasetEntry(
+            case=EvaluationCase(
+                case_id="python-single-row-001",
+                input_state={
+                    "user_task": "Calculate descriptive statistics for one customer",
+                    "analysis_records": single_row_records,
                     "agent_results": [],
                     "errors": [],
                 },
