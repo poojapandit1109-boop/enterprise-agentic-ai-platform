@@ -1,8 +1,9 @@
-"""Permission-controlled SQL execution for the LangGraph workflow."""
+﻿"""Permission-controlled SQL execution for the LangGraph workflow."""
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.orchestration.state import AgentState
+from src.security.tool_output_validation import validate_sql_tool_output
 from src.tools.registry_factory import build_tool_registry
 
 DEFAULT_SQL_ALLOWED_TABLES = {"tasks", "agent_executions"}
@@ -30,11 +31,9 @@ def sql_tool_execution_node(
             ),
         }
 
-    # Execution must be explicitly enabled.
     if not state.get("enable_sql_execution", False):
         return failure("SQL execution is disabled.")
 
-    # A SQL Analyst result must exist.
     agent_results = state.get("agent_results", [])
 
     if not agent_results:
@@ -42,7 +41,6 @@ def sql_tool_execution_node(
 
     specialist_result = agent_results[-1]
 
-    # Only the SQL Analyst may request SQL execution.
     if specialist_result.get("agent_name") != "SQLAnalystAgent":
         return failure(
             "Only SQLAnalystAgent can request read-only SQL execution."
@@ -53,7 +51,6 @@ def sql_tool_execution_node(
             "SQL Analyst result must be completed before execution."
         )
 
-    # Independent verification must have passed.
     verification_result = state.get("verification_result")
 
     if not verification_result:
@@ -72,7 +69,6 @@ def sql_tool_execution_node(
             "Verification does not identify SQLAnalystAgent."
         )
 
-    # Extract the SQL query from the verified specialist output.
     specialist_output = specialist_result.get("output", {})
 
     if not isinstance(specialist_output, dict):
@@ -84,7 +80,6 @@ def sql_tool_execution_node(
         return failure("SQL Analyst did not provide a valid query.")
 
     try:
-        # Build the registry only when one was not injected.
         if tool_registry is None:
             allowed_tables = state.get(
                 "allowed_tables",
@@ -101,50 +96,21 @@ def sql_tool_execution_node(
             query=query,
         )
 
-        if not isinstance(execution_result, dict):
-            raise TypeError("SQL tool returned an invalid result.")
+        validated_result = validate_sql_tool_output(execution_result)
 
-        rows = execution_result.get("rows")
-        row_count = execution_result.get("row_count")
-
-        if execution_result.get("success") is not True:
-            raise RuntimeError(
-                "SQL tool did not confirm successful execution."
-            )
-
-        if execution_result.get("is_read_only") is not True:
-            raise RuntimeError(
-                "SQL tool did not confirm read-only execution."
-            )
-
-        if not isinstance(rows, list):
-            raise TypeError("SQL tool returned invalid rows.")
-
-        if not all(isinstance(row, dict) for row in rows):
-            raise TypeError(
-                "SQL tool returned an invalid row structure."
-            )
-
-        if type(row_count) is not int or row_count != len(rows):
-            raise ValueError(
-                "SQL tool returned an inconsistent row count."
-            )
-
-        if not isinstance(execution_result.get("truncated"), bool):
-            raise TypeError(
-                "SQL tool returned an invalid truncation flag."
-            )
+        row_count = validated_result["row_count"]
+        truncated = validated_result["truncated"]
 
         return {
             "current_agent": "SQLToolExecutionAgent",
-            "tool_results": existing_results + [execution_result],
+            "tool_results": existing_results + [validated_result],
             "workflow_status": "completed",
             "final_response": (
                 state.get("final_response", "")
                 + "\n\nSQL Tool Execution: "
                 "Successfully executed the verified read-only query."
                 + f"\nRows returned: {row_count}"
-                + f"\nResults truncated: {execution_result['truncated']}"
+                + f"\nResults truncated: {truncated}"
             ),
         }
 
