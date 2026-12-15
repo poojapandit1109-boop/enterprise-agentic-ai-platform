@@ -178,3 +178,34 @@ def test_evaluation_report_rejects_inconsistent_counts():
             accuracy=1.0,
             results=[],
         )
+
+def test_expected_outcome_accepts_rejected_verification_status():
+    dataset = get_default_evaluation_dataset()
+    expected = dataset[0].expected.model_dump()
+    expected["verification_status"] = "rejected"
+
+    updated = type(dataset[0].expected).model_validate(expected)
+
+    assert updated.verification_status == "rejected"
+
+
+def test_expected_outcome_rejects_failed_verification_status():
+    dataset = get_default_evaluation_dataset()
+    expected = dataset[0].expected.model_dump()
+    expected["verification_status"] = "failed"
+
+    with pytest.raises(ValidationError):
+        type(dataset[0].expected).model_validate(expected)
+
+
+def test_expected_outcome_preserves_failed_workflow_and_report_statuses():
+    dataset = get_default_evaluation_dataset()
+    expected = dataset[0].expected.model_dump()
+    expected["workflow_status"] = "failed"
+    expected["report_status"] = "failed"
+
+    updated = type(dataset[0].expected).model_validate(expected)
+
+    assert updated.workflow_status == "failed"
+    assert updated.report_status == "failed"
+

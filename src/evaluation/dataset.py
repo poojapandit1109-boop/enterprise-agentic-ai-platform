@@ -18,7 +18,7 @@ class ExpectedOutcome(BaseModel):
         "SQLAnalystAgent",
         "PythonAnalystAgent",
     ]
-    verification_status: Literal["passed", "needs_review", "failed"]
+    verification_status: Literal["passed", "rejected", "needs_review"]
     report_status: Literal["completed", "needs_review", "failed"]
 
 
