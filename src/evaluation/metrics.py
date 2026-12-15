@@ -12,18 +12,34 @@ class EvaluationMetrics(BaseModel):
 
     total_tasks: int = Field(ge=0)
     completed_tasks: int = Field(ge=0)
+    failed_tasks: int = Field(ge=0)
+    needs_review_tasks: int = Field(ge=0)
     verification_passed: int = Field(ge=0)
+    verification_rejected: int = Field(ge=0)
+    verification_needs_review: int = Field(ge=0)
     sql_execution_attempts: int = Field(ge=0)
     sql_execution_successes: int = Field(ge=0)
     reports_generated: int = Field(ge=0)
 
     @model_validator(mode="after")
     def validate_counts(self):
-        if self.completed_tasks > self.total_tasks:
-            raise ValueError("Completed tasks cannot exceed total tasks.")
+        task_counts = (
+            self.completed_tasks,
+            self.failed_tasks,
+            self.needs_review_tasks,
+        )
 
-        if self.verification_passed > self.total_tasks:
-            raise ValueError("Verification passes cannot exceed total tasks.")
+        verification_counts = (
+            self.verification_passed,
+            self.verification_rejected,
+            self.verification_needs_review,
+        )
+
+        if any(count > self.total_tasks for count in task_counts):
+            raise ValueError("Workflow counts cannot exceed total tasks.")
+
+        if any(count > self.total_tasks for count in verification_counts):
+            raise ValueError("Verification counts cannot exceed total tasks.")
 
         if self.sql_execution_successes > self.sql_execution_attempts:
             raise ValueError(
@@ -44,8 +60,27 @@ class EvaluationMetrics(BaseModel):
         return self._rate(self.completed_tasks, self.total_tasks)
 
     @property
+    def task_failure_rate(self) -> float:
+        return self._rate(self.failed_tasks, self.total_tasks)
+
+    @property
+    def task_needs_review_rate(self) -> float:
+        return self._rate(self.needs_review_tasks, self.total_tasks)
+
+    @property
     def verification_pass_rate(self) -> float:
         return self._rate(self.verification_passed, self.total_tasks)
+
+    @property
+    def verification_rejection_rate(self) -> float:
+        return self._rate(self.verification_rejected, self.total_tasks)
+
+    @property
+    def verification_needs_review_rate(self) -> float:
+        return self._rate(
+            self.verification_needs_review,
+            self.total_tasks,
+        )
 
     @property
     def sql_execution_success_rate(self) -> float:
@@ -62,12 +97,22 @@ class EvaluationMetrics(BaseModel):
         return {
             "total_tasks": self.total_tasks,
             "completed_tasks": self.completed_tasks,
+            "failed_tasks": self.failed_tasks,
+            "needs_review_tasks": self.needs_review_tasks,
             "verification_passed": self.verification_passed,
+            "verification_rejected": self.verification_rejected,
+            "verification_needs_review": self.verification_needs_review,
             "sql_execution_attempts": self.sql_execution_attempts,
             "sql_execution_successes": self.sql_execution_successes,
             "reports_generated": self.reports_generated,
             "task_completion_rate": self.task_completion_rate,
+            "task_failure_rate": self.task_failure_rate,
+            "task_needs_review_rate": self.task_needs_review_rate,
             "verification_pass_rate": self.verification_pass_rate,
+            "verification_rejection_rate": self.verification_rejection_rate,
+            "verification_needs_review_rate": (
+                self.verification_needs_review_rate
+            ),
             "sql_execution_success_rate": self.sql_execution_success_rate,
             "report_generation_rate": self.report_generation_rate,
         }
@@ -84,7 +129,11 @@ def evaluate_workflows(
     counts = {
         "total_tasks": len(workflow_results),
         "completed_tasks": 0,
+        "failed_tasks": 0,
+        "needs_review_tasks": 0,
         "verification_passed": 0,
+        "verification_rejected": 0,
+        "verification_needs_review": 0,
         "sql_execution_attempts": 0,
         "sql_execution_successes": 0,
         "reports_generated": 0,
@@ -96,16 +145,29 @@ def evaluate_workflows(
                 f"Workflow result at index {index} must be a dictionary."
             )
 
-        if result.get("workflow_status") == "completed":
+        workflow_status = result.get("workflow_status")
+
+        if workflow_status == "completed":
             counts["completed_tasks"] += 1
+        elif workflow_status == "failed":
+            counts["failed_tasks"] += 1
+        elif workflow_status == "needs_review":
+            counts["needs_review_tasks"] += 1
 
         verification = result.get("verification_result")
 
         if isinstance(verification, dict):
             output = verification.get("output")
 
-            if isinstance(output, dict) and output.get("status") == "passed":
-                counts["verification_passed"] += 1
+            if isinstance(output, dict):
+                verification_status = output.get("status")
+
+                if verification_status == "passed":
+                    counts["verification_passed"] += 1
+                elif verification_status == "rejected":
+                    counts["verification_rejected"] += 1
+                elif verification_status == "needs_review":
+                    counts["verification_needs_review"] += 1
 
         tool_results = result.get("tool_results", [])
 
