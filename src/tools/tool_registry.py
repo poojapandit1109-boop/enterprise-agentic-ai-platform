@@ -1,4 +1,4 @@
-﻿"""Secure execution gateway for registered agent tools."""
+"""Secure execution gateway for registered agent tools."""
 
 import logging
 from collections.abc import Callable
@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Any
 
 from src.security.tool_audit import record_tool_audit_event
+from src.security.tool_metrics import ToolMetricsCollector
 from src.security.tool_permissions import require_tool_permission
 
 ToolFunction = Callable[..., Any]
@@ -30,9 +31,37 @@ def _safe_record_tool_audit_event(
             error_type=error_type,
         )
     except Exception:
-        logging.getLogger(__name__).exception(
-            "Tool execution audit recording failed."
+        try:
+            logging.getLogger(__name__).exception(
+                "Tool execution audit recording failed."
+            )
+        except Exception:
+            return
+
+
+def _safe_record_tool_metric(
+    collector: ToolMetricsCollector,
+    agent_name: object,
+    tool_name: object,
+    status: str,
+    duration_ms: float,
+) -> None:
+    """Prevent metrics infrastructure failures from affecting tool execution."""
+
+    try:
+        collector.record_execution(
+            agent_name=agent_name,
+            tool_name=tool_name,
+            status=status,
+            duration_ms=duration_ms,
         )
+    except Exception:
+        try:
+            logging.getLogger(__name__).exception(
+                "Tool execution metrics recording failed."
+            )
+        except Exception:
+            return
 
 
 class ToolRegistry:
@@ -40,6 +69,7 @@ class ToolRegistry:
 
     def __init__(self) -> None:
         self._tools: dict[str, ToolFunction] = {}
+        self._metrics = ToolMetricsCollector()
 
     def register(
         self,
@@ -65,7 +95,7 @@ class ToolRegistry:
         tool_name: str,
         **kwargs: Any,
     ) -> Any:
-        """Authorize, audit, and execute a registered tool."""
+        """Authorize, measure, audit, and execute a registered tool."""
 
         started_at = perf_counter()
 
@@ -73,12 +103,21 @@ class ToolRegistry:
             require_tool_permission(agent_name, tool_name)
 
         except PermissionError as exc:
+            duration_ms = (perf_counter() - started_at) * 1000
+
             _safe_record_tool_audit_event(
                 agent_name=agent_name,
                 tool_name=tool_name,
                 status="denied",
-                duration_ms=(perf_counter() - started_at) * 1000,
+                duration_ms=duration_ms,
                 error_type=type(exc).__name__,
+            )
+            _safe_record_tool_metric(
+                self._metrics,
+                agent_name,
+                tool_name,
+                "denied",
+                duration_ms,
             )
             raise
 
@@ -93,20 +132,38 @@ class ToolRegistry:
             result = tool_function(**kwargs)
 
         except Exception as exc:
+            duration_ms = (perf_counter() - started_at) * 1000
+
             _safe_record_tool_audit_event(
                 agent_name=agent_name,
                 tool_name=tool_name,
                 status="failure",
-                duration_ms=(perf_counter() - started_at) * 1000,
+                duration_ms=duration_ms,
                 error_type=type(exc).__name__,
             )
+            _safe_record_tool_metric(
+                self._metrics,
+                agent_name,
+                tool_name,
+                "failure",
+                duration_ms,
+            )
             raise
+
+        duration_ms = (perf_counter() - started_at) * 1000
 
         _safe_record_tool_audit_event(
             agent_name=agent_name,
             tool_name=tool_name,
             status="success",
-            duration_ms=(perf_counter() - started_at) * 1000,
+            duration_ms=duration_ms,
+        )
+        _safe_record_tool_metric(
+            self._metrics,
+            agent_name,
+            tool_name,
+            "success",
+            duration_ms,
         )
 
         return result
@@ -124,3 +181,9 @@ class ToolRegistry:
         """Expose a read-only view of registered tool names."""
 
         return MappingProxyType(self._tools.copy())
+
+    @property
+    def metrics(self) -> dict[str, Any]:
+        """Return an independent snapshot of tool execution metrics."""
+
+        return self._metrics.snapshot()

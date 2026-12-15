@@ -139,3 +139,112 @@ def test_research_agent_can_execute_authorized_search_tool() -> None:
     mock_tool.assert_called_once_with(
         query="Enterprise AI security"
     )
+
+def test_successful_execution_updates_registry_metrics() -> None:
+    registry = ToolRegistry()
+    registry.register("read_only_sql", lambda: "success")
+
+    result = registry.execute(
+        "SQLAnalystAgent",
+        "read_only_sql",
+    )
+
+    metrics = registry.metrics
+
+    assert result == "success"
+    assert metrics["total_executions"] == 1
+    assert metrics["successful_executions"] == 1
+    assert metrics["executions_by_tool"]["read_only_sql"] == 1
+    assert metrics["executions_by_agent"]["SQLAnalystAgent"] == 1
+
+
+def test_failed_execution_updates_registry_metrics() -> None:
+    registry = ToolRegistry()
+
+    def failing_tool():
+        raise RuntimeError("Sensitive internal error")
+
+    registry.register("read_only_sql", failing_tool)
+
+    with pytest.raises(RuntimeError):
+        registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    metrics = registry.metrics
+
+    assert metrics["total_executions"] == 1
+    assert metrics["failed_executions"] == 1
+    assert metrics["executions_by_status"]["failure"] == 1
+
+
+def test_permission_denial_updates_registry_metrics() -> None:
+    registry = ToolRegistry()
+    registry.register("read_only_sql", lambda: "success")
+
+    with pytest.raises(PermissionError):
+        registry.execute("ResearchAgent", "read_only_sql")
+
+    metrics = registry.metrics
+
+    assert metrics["total_executions"] == 1
+    assert metrics["denied_executions"] == 1
+    assert metrics["executions_by_status"]["denied"] == 1
+
+
+def test_unregistered_tool_updates_failure_metrics() -> None:
+    registry = ToolRegistry()
+
+    with pytest.raises(LookupError):
+        registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    metrics = registry.metrics
+
+    assert metrics["total_executions"] == 1
+    assert metrics["failed_executions"] == 1
+
+
+def test_metrics_failure_does_not_break_tool_execution(
+    monkeypatch,
+) -> None:
+    registry = ToolRegistry()
+    registry.register("read_only_sql", lambda: "success")
+
+    def failing_record_execution(**kwargs):
+        raise RuntimeError("Metrics unavailable")
+
+    monkeypatch.setattr(
+        registry._metrics,
+        "record_execution",
+        failing_record_execution,
+    )
+
+    result = registry.execute(
+        "SQLAnalystAgent",
+        "read_only_sql",
+    )
+
+    assert result == "success"
+
+
+def test_registry_instances_have_independent_metrics() -> None:
+    first_registry = ToolRegistry()
+    second_registry = ToolRegistry()
+
+    first_registry.register("read_only_sql", lambda: "first")
+    second_registry.register("read_only_sql", lambda: "second")
+
+    first_registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    assert first_registry.metrics["total_executions"] == 1
+    assert second_registry.metrics["total_executions"] == 0
+
+
+def test_registry_metrics_snapshot_is_independent() -> None:
+    registry = ToolRegistry()
+    registry.register("read_only_sql", lambda: "success")
+
+    registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    snapshot = registry.metrics
+    snapshot["executions_by_tool"]["read_only_sql"] = 999
+
+    assert registry.metrics["executions_by_tool"]["read_only_sql"] == 1
