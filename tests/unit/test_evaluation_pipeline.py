@@ -105,4 +105,29 @@ def test_sql_execution_is_disabled_by_default():
 
     assert result.evaluation_report.passed_cases == 4
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        None,
+        {},
+        "invalid",
+        123,
+    ],
+)
+def test_invalid_dataset_entry_is_rejected(entry):
+    with pytest.raises(
+        TypeError,
+        match="index 0 must be an EvaluationDatasetEntry",
+    ):
+        run_dataset_evaluation(dataset=[entry])
+
+
+def test_invalid_dataset_entry_reports_its_position():
+    valid_entry = get_default_evaluation_dataset()[0]
+
+    with pytest.raises(
+        TypeError,
+        match="index 1 must be an EvaluationDatasetEntry",
+    ):
+        run_dataset_evaluation(dataset=[valid_entry, None])
 

@@ -53,6 +53,13 @@ def run_dataset_evaluation(
     if not isinstance(evaluation_dataset, list):
         raise TypeError("Evaluation dataset must be a list.")
 
+    for index, entry in enumerate(evaluation_dataset):
+        if not isinstance(entry, EvaluationDatasetEntry):
+            raise TypeError(
+                "Evaluation dataset entry at index "
+                f"{index} must be an EvaluationDatasetEntry."
+            )
+
     workflow_run = run_evaluation(
         cases=[entry.case for entry in evaluation_dataset],
         graph=graph,
