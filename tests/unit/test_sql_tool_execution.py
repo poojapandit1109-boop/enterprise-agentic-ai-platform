@@ -219,3 +219,47 @@ def test_tool_registry_denies_unauthorized_agent():
             query="SELECT * FROM tasks",
             parameters={},
         )
+
+def test_successful_sql_execution_increments_attempt_counter():
+    state = make_verified_sql_state()
+    state["sql_execution_attempt_count"] = 0
+
+    fake_registry = FakeToolRegistry(
+        result=make_successful_tool_result()
+    )
+
+    result = sql_tool_execution_node(state, tool_registry=fake_registry)
+
+    assert result["sql_execution_attempt_count"] == 1
+    assert len(fake_registry.calls) == 1
+
+
+def test_failed_sql_invocation_increments_attempt_counter():
+    state = make_verified_sql_state()
+    state["sql_execution_attempt_count"] = 0
+
+    fake_registry = FakeToolRegistry(
+        error=RuntimeError("Simulated database failure.")
+    )
+
+    result = sql_tool_execution_node(state, tool_registry=fake_registry)
+
+    assert result["workflow_status"] == "failed"
+    assert result["sql_execution_attempt_count"] == 1
+    assert len(fake_registry.calls) == 1
+
+
+def test_pre_execution_rejection_does_not_increment_attempt_counter():
+    state = make_verified_sql_state()
+    state["sql_execution_attempt_count"] = 0
+    state["verification_result"]["output"]["status"] = "needs_review"
+
+    fake_registry = FakeToolRegistry(
+        result=make_successful_tool_result()
+    )
+
+    result = sql_tool_execution_node(state, tool_registry=fake_registry)
+
+    assert result["workflow_status"] == "failed"
+    assert result["sql_execution_attempt_count"] == 0
+    assert fake_registry.calls == []

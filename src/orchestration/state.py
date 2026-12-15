@@ -1,5 +1,4 @@
-
-from typing import Any, Literal, TypedDict
+﻿from typing import Any, Literal, TypedDict
 
 
 class AgentResult(TypedDict):
@@ -15,33 +14,28 @@ class AgentState(TypedDict, total=False):
     task_id: str
     user_task: str
 
-    # Database context for SQL Analyst.
     database_schema: str
     allowed_tables: list[str]
 
-    # Explicit opt-in for SQL execution.
-    # Defaults to disabled when not supplied.
     enable_sql_execution: bool
 
-    # Dataset context for Python Analyst.
+    # Actual SQL tool invocation counters.
+    sql_execution_attempt_count: int
+    sql_execution_success_count: int
+
     analysis_records: list[dict[str, Any]]
     analysis_objective: str
 
-    # Agent routing.
     current_agent: str
     next_agent: str
 
-    # Specialist outputs and independent verification.
     agent_results: list[AgentResult]
     verification_result: AgentResult
 
-    # Results returned by permission-controlled tools.
     tool_results: list[dict[str, Any]]
 
-    # Final executive report.
     report_result: AgentResult
 
-    # Workflow tracking.
     workflow_status: Literal[
         "pending",
         "running",

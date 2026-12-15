@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class EvaluationMetrics(BaseModel):
-    """Validated metrics summarizing workflow evaluations."""
+    """Validated aggregate metrics for agentic workflow evaluation."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -21,12 +21,18 @@ class EvaluationMetrics(BaseModel):
     def validate_counts(self):
         if self.completed_tasks > self.total_tasks:
             raise ValueError("Completed tasks cannot exceed total tasks.")
+
         if self.verification_passed > self.total_tasks:
             raise ValueError("Verification passes cannot exceed total tasks.")
+
         if self.sql_execution_successes > self.sql_execution_attempts:
-            raise ValueError("SQL successes cannot exceed attempts.")
+            raise ValueError(
+                "SQL execution successes cannot exceed attempts."
+            )
+
         if self.reports_generated > self.total_tasks:
-            raise ValueError("Reports cannot exceed total tasks.")
+            raise ValueError("Reports generated cannot exceed total tasks.")
+
         return self
 
     @staticmethod
@@ -56,13 +62,13 @@ class EvaluationMetrics(BaseModel):
         return {
             "total_tasks": self.total_tasks,
             "completed_tasks": self.completed_tasks,
-            "task_completion_rate": self.task_completion_rate,
             "verification_passed": self.verification_passed,
-            "verification_pass_rate": self.verification_pass_rate,
             "sql_execution_attempts": self.sql_execution_attempts,
             "sql_execution_successes": self.sql_execution_successes,
-            "sql_execution_success_rate": self.sql_execution_success_rate,
             "reports_generated": self.reports_generated,
+            "task_completion_rate": self.task_completion_rate,
+            "verification_pass_rate": self.verification_pass_rate,
+            "sql_execution_success_rate": self.sql_execution_success_rate,
             "report_generation_rate": self.report_generation_rate,
         }
 
@@ -70,10 +76,10 @@ class EvaluationMetrics(BaseModel):
 def evaluate_workflows(
     workflow_results: list[dict[str, Any]],
 ) -> EvaluationMetrics:
-    """Calculate deterministic metrics from workflow results."""
+    """Calculate workflow metrics using explicit SQL counters when available."""
 
     if not isinstance(workflow_results, list):
-        raise TypeError("Workflow results must be a list.")
+        raise TypeError("Workflow results must be provided as a list.")
 
     counts = {
         "total_tasks": len(workflow_results),
@@ -94,35 +100,73 @@ def evaluate_workflows(
             counts["completed_tasks"] += 1
 
         verification = result.get("verification_result")
+
         if isinstance(verification, dict):
             output = verification.get("output")
+
             if isinstance(output, dict) and output.get("status") == "passed":
                 counts["verification_passed"] += 1
 
         tool_results = result.get("tool_results", [])
+
         if tool_results is None:
             tool_results = []
 
         if not isinstance(tool_results, list):
             raise TypeError(
-                f"Workflow result at index {index} has invalid tool_results."
+                f"tool_results at workflow index {index} must be a list."
             )
 
-        for tool_result in tool_results:
+        for tool_index, tool_result in enumerate(tool_results):
             if not isinstance(tool_result, dict):
                 raise TypeError(
-                    f"Workflow result at index {index} has an invalid tool result."
+                    "Tool result at workflow index "
+                    f"{index}, item {tool_index} must be a dictionary."
                 )
-            counts["sql_execution_attempts"] += 1
-            if tool_result.get("success") is True:
-                counts["sql_execution_successes"] += 1
+
+        has_attempt_counter = "sql_execution_attempt_count" in result
+        has_success_counter = "sql_execution_success_count" in result
+
+        if has_attempt_counter != has_success_counter:
+            raise ValueError(
+                "SQL execution attempt and success counters "
+                "must be provided together."
+            )
+
+        if has_attempt_counter:
+            attempt_count = result["sql_execution_attempt_count"]
+            success_count = result["sql_execution_success_count"]
+
+            for name, value in (
+                ("sql_execution_attempt_count", attempt_count),
+                ("sql_execution_success_count", success_count),
+            ):
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or value < 0
+                ):
+                    raise ValueError(
+                        f"{name} must be a non-negative integer."
+                    )
+
+            counts["sql_execution_attempts"] += attempt_count
+            counts["sql_execution_successes"] += success_count
+
+        else:
+            # Backward compatibility for legacy evaluation fixtures.
+            counts["sql_execution_attempts"] += len(tool_results)
+            counts["sql_execution_successes"] += sum(
+                tool_result.get("success") is True
+                for tool_result in tool_results
+            )
 
         report = result.get("report_result")
-        if (
-            isinstance(report, dict)
-            and report.get("status") == "completed"
-            and isinstance(report.get("output"), dict)
-        ):
-            counts["reports_generated"] += 1
+
+        if isinstance(report, dict) and report.get("status") == "completed":
+            output = report.get("output")
+
+            if isinstance(output, dict):
+                counts["reports_generated"] += 1
 
     return EvaluationMetrics(**counts)

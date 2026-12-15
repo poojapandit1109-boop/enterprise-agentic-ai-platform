@@ -118,3 +118,84 @@ def test_summary_is_json_serializable():
 
     assert summary["task_completion_rate"] == 1.0
     assert json.loads(json.dumps(summary)) == summary
+
+def test_explicit_sql_counters_ignore_preflight_tool_results():
+    results = [{
+        "workflow_status": "completed",
+        "tool_results": [
+            {"success": False, "error": "Verification rejected"},
+            {"success": True},
+        ],
+        "sql_execution_attempt_count": 1,
+        "sql_execution_success_count": 0,
+    }]
+
+    metrics = evaluate_workflows(results)
+
+    assert metrics.sql_execution_attempts == 1
+    assert metrics.sql_execution_successes == 0
+    assert metrics.sql_execution_success_rate == 0.0
+
+
+def test_explicit_sql_counters_override_tool_result_counts():
+    results = [{
+        "tool_results": [
+            {"success": True},
+            {"success": True},
+            {"success": False},
+        ],
+        "sql_execution_attempt_count": 2,
+        "sql_execution_success_count": 1,
+    }]
+
+    metrics = evaluate_workflows(results)
+
+    assert metrics.sql_execution_attempts == 2
+    assert metrics.sql_execution_successes == 1
+    assert metrics.sql_execution_success_rate == 0.5
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("sql_execution_attempt_count", -1),
+        ("sql_execution_attempt_count", True),
+        ("sql_execution_attempt_count", 1.5),
+        ("sql_execution_attempt_count", "1"),
+        ("sql_execution_success_count", -1),
+        ("sql_execution_success_count", True),
+        ("sql_execution_success_count", 1.5),
+        ("sql_execution_success_count", "1"),
+    ],
+)
+def test_invalid_explicit_sql_counters_are_rejected(field, value):
+    result = {
+        "sql_execution_attempt_count": 1,
+        "sql_execution_success_count": 0,
+    }
+    result[field] = value
+
+    with pytest.raises(ValueError, match="non-negative integer"):
+        evaluate_workflows([result])
+
+
+def test_sql_success_count_cannot_exceed_attempt_count():
+    results = [{
+        "sql_execution_attempt_count": 1,
+        "sql_execution_success_count": 2,
+    }]
+
+    with pytest.raises(ValidationError):
+        evaluate_workflows(results)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"sql_execution_attempt_count": 1},
+        {"sql_execution_success_count": 1},
+    ],
+)
+def test_partial_explicit_sql_counters_are_rejected(result):
+    with pytest.raises(ValueError, match="provided together"):
+        evaluate_workflows([result])
