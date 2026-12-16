@@ -9,6 +9,10 @@ from src.config import get_settings
 
 settings = get_settings()
 
+docs_url = "/docs" if settings.expose_api_docs else None
+redoc_url = "/redoc" if settings.expose_api_docs else None
+openapi_url = "/openapi.json" if settings.expose_api_docs else None
+
 app = FastAPI(
     title=settings.app_name,
     description=(
@@ -16,8 +20,9 @@ app = FastAPI(
         "for research, analytics, and decision support."
     ),
     version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=docs_url,
+    redoc_url=redoc_url,
+    openapi_url=openapi_url,
 )
 
 app.add_exception_handler(
@@ -39,5 +44,5 @@ def root():
         "environment": settings.app_env,
         "version": "0.1.0",
         "status": "running",
-        "documentation": "/docs",
+        "documentation": docs_url,
     }
