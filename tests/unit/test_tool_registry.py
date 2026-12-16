@@ -248,3 +248,43 @@ def test_registry_metrics_snapshot_is_independent() -> None:
     snapshot["executions_by_tool"]["read_only_sql"] = 999
 
     assert registry.metrics["executions_by_tool"]["read_only_sql"] == 1
+
+
+def test_registry_exposes_per_tool_and_agent_reliability_metrics():
+    registry = ToolRegistry()
+
+    registry.register("read_only_sql", lambda: "success")
+
+    def failing_tool():
+        raise RuntimeError("Expected test failure")
+
+    registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    registry._tools["read_only_sql"] = failing_tool
+    with pytest.raises(RuntimeError):
+        registry.execute("SQLAnalystAgent", "read_only_sql")
+
+    with pytest.raises(PermissionError):
+        registry.execute("ResearchAgent", "read_only_sql")
+
+    metrics = registry.metrics
+
+    assert metrics["reliability_by_tool"]["read_only_sql"] == {
+        "total_executions": 3,
+        "successful_executions": 1,
+        "failed_executions": 1,
+        "denied_executions": 1,
+        "success_rate": 33.333,
+        "failure_rate": 33.333,
+        "denied_rate": 33.333,
+    }
+
+    assert metrics["reliability_by_agent"]["SQLAnalystAgent"][
+        "success_rate"
+    ] == 50.0
+    assert metrics["reliability_by_agent"]["SQLAnalystAgent"][
+        "failure_rate"
+    ] == 50.0
+    assert metrics["reliability_by_agent"]["ResearchAgent"][
+        "denied_rate"
+    ] == 100.0

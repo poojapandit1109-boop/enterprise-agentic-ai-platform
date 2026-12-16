@@ -254,3 +254,99 @@ def test_execution_rates_are_zero_when_no_executions_exist():
     assert snapshot["failure_rate"] == 0.0
     assert snapshot["denied_rate"] == 0.0
 
+
+def test_reliability_metrics_are_calculated_per_tool_and_agent():
+    collector = ToolMetricsCollector()
+
+    collector.record_execution("SQLAnalystAgent", "read_only_sql", "success", 1.0)
+    collector.record_execution("SQLAnalystAgent", "read_only_sql", "failure", 1.0)
+    collector.record_execution("SQLAnalystAgent", "read_only_sql", "denied", 1.0)
+    collector.record_execution("ResearchAgent", "web_search", "success", 1.0)
+
+    snapshot = collector.snapshot()
+
+    assert snapshot["reliability_by_tool"]["read_only_sql"] == {
+        "total_executions": 3,
+        "successful_executions": 1,
+        "failed_executions": 1,
+        "denied_executions": 1,
+        "success_rate": 33.333,
+        "failure_rate": 33.333,
+        "denied_rate": 33.333,
+    }
+
+    assert snapshot["reliability_by_tool"]["web_search"] == {
+        "total_executions": 1,
+        "successful_executions": 1,
+        "failed_executions": 0,
+        "denied_executions": 0,
+        "success_rate": 100.0,
+        "failure_rate": 0.0,
+        "denied_rate": 0.0,
+    }
+
+    assert snapshot["reliability_by_agent"]["SQLAnalystAgent"] == {
+        "total_executions": 3,
+        "successful_executions": 1,
+        "failed_executions": 1,
+        "denied_executions": 1,
+        "success_rate": 33.333,
+        "failure_rate": 33.333,
+        "denied_rate": 33.333,
+    }
+
+    assert snapshot["reliability_by_agent"]["ResearchAgent"][
+        "success_rate"
+    ] == 100.0
+
+
+def test_reliability_metrics_are_empty_without_executions():
+    snapshot = ToolMetricsCollector().snapshot()
+
+    assert snapshot["reliability_by_tool"] == {}
+    assert snapshot["reliability_by_agent"] == {}
+
+
+def test_reliability_snapshots_are_independent():
+    collector = ToolMetricsCollector()
+    collector.record_execution("agent", "tool", "success", 1.0)
+
+    first_snapshot = collector.snapshot()
+    first_snapshot["reliability_by_tool"]["tool"]["success_rate"] = 0.0
+    first_snapshot["reliability_by_agent"]["agent"]["total_executions"] = 999
+
+    second_snapshot = collector.snapshot()
+
+    assert second_snapshot["reliability_by_tool"]["tool"]["success_rate"] == 100.0
+    assert second_snapshot["reliability_by_agent"]["agent"][
+        "total_executions"
+    ] == 1
+
+
+def test_reliability_group_cardinality_is_bounded(monkeypatch):
+    monkeypatch.setattr(
+        "src.security.tool_metrics.MAX_METRIC_LABELS",
+        2,
+    )
+
+    collector = ToolMetricsCollector()
+
+    for index in range(5):
+        collector.record_execution(
+            f"agent-{index}",
+            f"tool-{index}",
+            "success",
+            1.0,
+        )
+
+    snapshot = collector.snapshot()
+
+    assert len(snapshot["reliability_by_tool"]) <= 2
+    assert len(snapshot["reliability_by_agent"]) <= 2
+    assert snapshot["reliability_by_tool"]["<overflow>"][
+        "total_executions"
+    ] == 4
+    assert snapshot["reliability_by_agent"]["<overflow>"][
+        "total_executions"
+    ] == 4
+

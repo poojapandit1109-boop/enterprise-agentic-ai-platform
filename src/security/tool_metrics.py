@@ -36,6 +36,12 @@ class ToolMetricsCollector:
         self._executions_by_tool: Counter[str] = Counter()
         self._executions_by_agent: Counter[str] = Counter()
         self._executions_by_status: Counter[str] = Counter()
+        self._executions_by_tool_and_status: dict[
+            str, Counter[str]
+        ] = {}
+        self._executions_by_agent_and_status: dict[
+            str, Counter[str]
+        ] = {}
 
     @staticmethod
     def _increment_bounded(
@@ -50,6 +56,58 @@ class ToolMetricsCollector:
             counter[identifier] = 1
         else:
             counter["<overflow>"] += 1
+
+    @staticmethod
+    def _increment_grouped_bounded(
+        groups: dict[str, Counter[str]],
+        identifier: str,
+        status: str,
+    ) -> None:
+        """Record an outcome in a bounded identifier group."""
+
+        group_name = identifier
+
+        if group_name not in groups:
+            if len(groups) < MAX_METRIC_LABELS - 1:
+                groups[group_name] = Counter()
+            else:
+                group_name = "<overflow>"
+                if group_name not in groups:
+                    groups[group_name] = Counter()
+
+        groups[group_name][status] += 1
+
+    @staticmethod
+    def _build_reliability_snapshot(
+        groups: dict[str, Counter[str]],
+    ) -> dict[str, dict[str, int | float]]:
+        """Build independent per-identifier reliability metrics."""
+
+        result: dict[str, dict[str, int | float]] = {}
+
+        for identifier, outcomes in groups.items():
+            total = sum(outcomes.values())
+            successful = outcomes["success"]
+            failed = outcomes["failure"]
+            denied = outcomes["denied"]
+
+            result[identifier] = {
+                "total_executions": total,
+                "successful_executions": successful,
+                "failed_executions": failed,
+                "denied_executions": denied,
+                "success_rate": round(
+                    successful / total * 100, 3
+                ) if total else 0.0,
+                "failure_rate": round(
+                    failed / total * 100, 3
+                ) if total else 0.0,
+                "denied_rate": round(
+                    denied / total * 100, 3
+                ) if total else 0.0,
+            }
+
+        return result
 
     def record_execution(
         self,
@@ -99,6 +157,16 @@ class ToolMetricsCollector:
             )
             self._increment_bounded(
                 self._executions_by_status,
+                status,
+            )
+            self._increment_grouped_bounded(
+                self._executions_by_tool_and_status,
+                tool,
+                status,
+            )
+            self._increment_grouped_bounded(
+                self._executions_by_agent_and_status,
+                agent,
                 status,
             )
 
@@ -155,5 +223,15 @@ class ToolMetricsCollector:
                 ),
                 "executions_by_status": dict(
                     self._executions_by_status,
+                ),
+                "reliability_by_tool": (
+                    self._build_reliability_snapshot(
+                        self._executions_by_tool_and_status,
+                    )
+                ),
+                "reliability_by_agent": (
+                    self._build_reliability_snapshot(
+                        self._executions_by_agent_and_status,
+                    )
                 ),
             }
