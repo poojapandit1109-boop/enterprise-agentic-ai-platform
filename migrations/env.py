@@ -4,21 +4,19 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from src.config import get_settings
 from src.database import models  # noqa: F401
-from src.database.connection import Base
+from src.database.base import Base
+from src.database.migration_config import get_migration_database_url
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Load the database URL from the application's .env file.
-settings = get_settings()
-
+# Load only the database URL required by Alembic.
 config.set_main_option(
     "sqlalchemy.url",
-    settings.database_url.replace("%", "%%"),
+    get_migration_database_url().replace("%", "%%"),
 )
 
 # Register all SQLAlchemy models for migration comparison.

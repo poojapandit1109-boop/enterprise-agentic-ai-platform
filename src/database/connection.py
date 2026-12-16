@@ -1,8 +1,8 @@
-
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+﻿from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 
 from src.config import get_settings
+from src.database.base import Base  # noqa: F401
 
 settings = get_settings()
 
@@ -21,12 +21,9 @@ SessionLocal = sessionmaker(
 )
 
 
-class Base(DeclarativeBase):
-    """Base class for SQLAlchemy database models."""
-
-
 def get_db():
     """Provide a database session and always close it."""
+
     db = SessionLocal()
     try:
         yield db
@@ -36,6 +33,7 @@ def get_db():
 
 def check_database_connection() -> bool:
     """Check whether PostgreSQL is reachable."""
+
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
