@@ -31,6 +31,8 @@ class ToolMetricsCollector:
         self._lock = Lock()
         self._total_executions = 0
         self._total_duration_ms = 0.0
+        self._min_duration_ms: float | None = None
+        self._max_duration_ms = 0.0
         self._executions_by_tool: Counter[str] = Counter()
         self._executions_by_agent: Counter[str] = Counter()
         self._executions_by_status: Counter[str] = Counter()
@@ -76,6 +78,17 @@ class ToolMetricsCollector:
             self._total_executions += 1
             self._total_duration_ms += duration_ms
 
+            if (
+                self._min_duration_ms is None
+                or duration_ms < self._min_duration_ms
+            ):
+                self._min_duration_ms = duration_ms
+
+            self._max_duration_ms = max(
+                self._max_duration_ms,
+                duration_ms,
+            )
+
             self._increment_bounded(
                 self._executions_by_tool,
                 tool,
@@ -108,6 +121,14 @@ class ToolMetricsCollector:
                 ),
                 "total_duration_ms": round(
                     self._total_duration_ms,
+                    3,
+                ),
+                "min_duration_ms": round(
+                    self._min_duration_ms or 0.0,
+                    3,
+                ),
+                "max_duration_ms": round(
+                    self._max_duration_ms,
                     3,
                 ),
                 "average_duration_ms": round(
