@@ -1,0 +1,39 @@
+# Git
+.git
+.gitignore
+
+# Python environments
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Test and lint artifacts
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+tests
+
+# Generated files
+reports
+artifacts
+mlruns
+data/raw
+data/processed
+
+# Editor and operating system files
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Documentation not required by the application image
+docs
