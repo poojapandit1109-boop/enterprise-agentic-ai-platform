@@ -228,6 +228,55 @@ def test_cli_fails_when_accuracy_is_below_minimum(
     assert history_file.exists()
 
 
+def test_cli_fails_when_workflow_execution_fails(
+    tmp_path,
+    monkeypatch,
+):
+    output_file = tmp_path / "execution-failure-report.json"
+    history_file = tmp_path / "evaluation-history.json"
+
+    summary = make_summary()
+    summary["execution_failed_case_ids"] = ["case-001"]
+
+    evaluation_mock = SimpleNamespace(
+        to_summary=lambda: summary,
+    )
+
+    monkeypatch.setattr(
+        run_evaluation,
+        "run_dataset_evaluation",
+        lambda: evaluation_mock,
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_evaluation",
+            "--output",
+            str(output_file),
+            "--history",
+            str(history_file),
+        ],
+    )
+
+    exit_code = run_evaluation.main()
+
+    saved_report = json.loads(
+        output_file.read_text(encoding="utf-8")
+    )
+
+    assert exit_code == 1
+    assert saved_report["release_gate"]["passed"] is False
+    assert (
+        saved_report["release_gate"]["execution_failures_detected"]
+        is True
+    )
+    assert (
+        saved_report["release_gate"]["execution_failed_case_ids"]
+        == ["case-001"]
+    )
+    assert history_file.exists()
+
+
 def test_cli_fails_when_accuracy_regresses(
     tmp_path,
     monkeypatch,

@@ -4,16 +4,24 @@ import pytest
 
 from src.evaluation.gates import evaluate_release_gate
 
+_DEFAULT_EXECUTION_FAILURES = object()
+
 
 def make_summary(
     accuracy=1.0,
     evaluation_passed=True,
+    execution_failed_case_ids=_DEFAULT_EXECUTION_FAILURES,
 ):
     return {
         "expected_outcomes": {
             "accuracy": accuracy,
         },
         "evaluation_passed": evaluation_passed,
+        "execution_failed_case_ids": (
+            []
+            if execution_failed_case_ids is _DEFAULT_EXECUTION_FAILURES
+            else execution_failed_case_ids
+        ),
     }
 
 
@@ -24,6 +32,96 @@ def test_release_gate_passes_when_all_checks_pass():
     assert result["accuracy_below_minimum"] is False
     assert result["regression_detected"] is False
     assert result["failure_reasons"] == []
+
+
+def test_release_gate_fails_when_execution_fails():
+    result = evaluate_release_gate(
+        make_summary(execution_failed_case_ids=["case-001"]),
+    )
+
+    assert result["passed"] is False
+    assert result["execution_failures_detected"] is True
+    assert result["execution_failed_case_ids"] == ["case-001"]
+    assert any(
+        "case-001" in reason
+        for reason in result["failure_reasons"]
+    )
+
+
+def test_release_gate_reports_multiple_execution_failures():
+    result = evaluate_release_gate(
+        make_summary(
+            execution_failed_case_ids=["case-001", "case-002"],
+        ),
+    )
+
+    assert result["passed"] is False
+    assert result["execution_failures_detected"] is True
+    assert result["execution_failed_case_ids"] == [
+        "case-001",
+        "case-002",
+    ]
+
+
+def test_release_gate_accepts_empty_execution_failure_list():
+    result = evaluate_release_gate(make_summary())
+
+    assert result["passed"] is True
+    assert result["execution_failures_detected"] is False
+    assert result["execution_failed_case_ids"] == []
+
+
+def test_release_gate_rejects_missing_execution_failure_metadata():
+    with pytest.raises(ValueError, match="execution_failed_case_ids"):
+        evaluate_release_gate(
+            {
+                "expected_outcomes": {"accuracy": 1.0},
+                "evaluation_passed": True,
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "execution_failed_case_ids",
+    [None, "case-001", ("case-001",), 1],
+)
+def test_release_gate_rejects_invalid_execution_failure_list(
+    execution_failed_case_ids,
+):
+    with pytest.raises(TypeError):
+        evaluate_release_gate(
+            make_summary(
+                execution_failed_case_ids=execution_failed_case_ids,
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "execution_failed_case_ids",
+    [
+        [""],
+        ["   "],
+        [" case-001"],
+        ["case-001 "],
+        ["case-001", "case-001"],
+    ],
+)
+def test_release_gate_rejects_invalid_execution_failure_ids(
+    execution_failed_case_ids,
+):
+    with pytest.raises(ValueError):
+        evaluate_release_gate(
+            make_summary(
+                execution_failed_case_ids=execution_failed_case_ids,
+            ),
+        )
+
+
+def test_release_gate_rejects_non_string_execution_failure_id():
+    with pytest.raises(TypeError):
+        evaluate_release_gate(
+            make_summary(execution_failed_case_ids=["case-001", 123]),
+        )
 
 
 def test_release_gate_fails_when_accuracy_is_below_minimum():

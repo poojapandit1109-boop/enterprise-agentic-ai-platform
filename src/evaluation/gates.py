@@ -41,6 +41,38 @@ def evaluate_release_gate(
     if not isinstance(evaluation_passed, bool):
         raise TypeError("Evaluation passed status must be a boolean.")
 
+    if "execution_failed_case_ids" not in summary:
+        raise ValueError(
+            "Evaluation summary must include execution_failed_case_ids."
+        )
+
+    execution_failed_case_ids = summary["execution_failed_case_ids"]
+
+    if not isinstance(execution_failed_case_ids, list):
+        raise TypeError(
+            "Execution failed case IDs must be a list."
+        )
+
+    if any(not isinstance(case_id, str) for case_id in execution_failed_case_ids):
+        raise TypeError(
+            "Every execution failed case ID must be a string."
+        )
+
+    if any(
+        not case_id.strip() or case_id != case_id.strip()
+        for case_id in execution_failed_case_ids
+    ):
+        raise ValueError(
+            "Execution failed case IDs must be non-empty and trimmed."
+        )
+
+    if len(execution_failed_case_ids) != len(set(execution_failed_case_ids)):
+        raise ValueError(
+            "Execution failed case IDs must not contain duplicates."
+        )
+
+    execution_failures_detected = bool(execution_failed_case_ids)
+
     if comparison is not None:
         if not isinstance(comparison, dict):
             raise TypeError("Evaluation comparison must be a dictionary.")
@@ -69,12 +101,21 @@ def evaluate_release_gate(
     if regression_detected:
         failure_reasons.append("Evaluation accuracy regressed.")
 
+    if execution_failures_detected:
+        failure_reasons.append(
+            "Workflow execution failures detected: "
+            + ", ".join(execution_failed_case_ids)
+            + "."
+        )
+
     return {
         "passed": not failure_reasons,
         "minimum_accuracy": minimum_accuracy,
         "current_accuracy": accuracy,
         "accuracy_below_minimum": accuracy_below_minimum,
         "regression_detected": regression_detected,
+        "execution_failures_detected": execution_failures_detected,
+        "execution_failed_case_ids": execution_failed_case_ids,
         "trend": trend,
         "failure_reasons": failure_reasons,
     }
