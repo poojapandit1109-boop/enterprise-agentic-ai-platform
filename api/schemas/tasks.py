@@ -151,6 +151,15 @@ class AgentExecutionResponse(BaseModel):
     created_at: datetime
 
 
+class AgentExecutionListResponse(BaseModel):
+    """Serialize paginated agent execution responses."""
+
+    items: list[AgentExecutionResponse]
+    total: int = Field(ge=0)
+    skip: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+
+
 class TaskListResponse(BaseModel):
     """Serialize paginated task listing responses."""
 

@@ -13,6 +13,7 @@ from src.database.repository import (
     delete_task,
     get_agent_executions,
     get_task,
+    list_agent_executions,
     list_tasks,
     update_task_status,
 )
@@ -183,3 +184,67 @@ def test_list_tasks_filters_by_status(db):
         delete_task(db, pending_task.id)
         delete_task(db, completed_task.id)
 
+
+
+
+def test_list_agent_executions_returns_paginated_results(db, task):
+    """Retrieve execution records in separate pages."""
+
+    created_executions = [
+        create_agent_execution(
+            db=db,
+            task_id=task.id,
+            agent_name=f"PaginationAgent{index}",
+            output=f"Execution {index}",
+        )
+        for index in range(3)
+    ]
+
+    try:
+        executions, total = list_agent_executions(
+            db=db,
+            task_id=task.id,
+            skip=0,
+            limit=2,
+        )
+
+        assert len(executions) == 2
+        assert total == 3
+
+        next_page, next_total = list_agent_executions(
+            db=db,
+            task_id=task.id,
+            skip=2,
+            limit=2,
+        )
+
+        assert next_total == 3
+        assert len(next_page) == 1
+
+        assert not {
+            execution.id for execution in executions
+        }.intersection({
+            execution.id for execution in next_page
+        })
+
+    finally:
+        for execution in created_executions:
+            db.delete(execution)
+        db.commit()
+
+
+def test_list_agent_executions_returns_empty_for_task_without_executions(
+    db,
+    task,
+):
+    """Return an empty page when a task has no executions."""
+
+    executions, total = list_agent_executions(
+        db=db,
+        task_id=task.id,
+        skip=0,
+        limit=20,
+    )
+
+    assert executions == []
+    assert total == 0

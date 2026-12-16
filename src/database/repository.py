@@ -101,6 +101,42 @@ def get_agent_executions(
     return list(db.execute(statement).scalars().all())
 
 
+def list_agent_executions(
+    db: Session,
+    task_id: UUID,
+    skip: int = 0,
+    limit: int = 20,
+) -> tuple[list[AgentExecution], int]:
+    """Retrieve paginated executions for a task."""
+
+    statement = select(AgentExecution).where(
+        AgentExecution.task_id == task_id
+    )
+    count_statement = (
+        select(func.count())
+        .select_from(AgentExecution)
+        .where(AgentExecution.task_id == task_id)
+    )
+
+    total = db.execute(count_statement).scalar_one()
+
+    statement = (
+        statement
+        .order_by(
+            AgentExecution.created_at.desc(),
+            AgentExecution.id.desc(),
+        )
+        .offset(skip)
+        .limit(limit)
+    )
+
+    executions = list(
+        db.execute(statement).scalars().all()
+    )
+
+    return executions, total
+
+
 def delete_task(db: Session, task_id: UUID) -> bool:
     """Delete a task and its associated executions."""
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from api.schemas.tasks import (
-    AgentExecutionResponse,
+    AgentExecutionListResponse,
     TaskCreate,
     TaskListResponse,
     TaskResponse,
@@ -16,8 +16,8 @@ from src.database.connection import get_db
 from src.database.repository import (
     create_task,
     delete_task,
-    get_agent_executions,
     get_task,
+    list_agent_executions,
     list_tasks,
     update_task_status,
 )
@@ -127,13 +127,15 @@ def change_task_status(
 
 @router.get(
     "/{task_id}/executions",
-    response_model=list[AgentExecutionResponse],
+    response_model=AgentExecutionListResponse,
 )
 def retrieve_task_executions(
     task_id: UUID,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """Retrieve agent executions for a task."""
+    """Retrieve paginated agent executions for a task."""
 
     task = get_task(db, task_id)
 
@@ -143,7 +145,19 @@ def retrieve_task_executions(
             detail="Task not found",
         )
 
-    return get_agent_executions(db, task_id)
+    executions, total = list_agent_executions(
+        db=db,
+        task_id=task_id,
+        skip=skip,
+        limit=limit,
+    )
+
+    return {
+        "items": executions,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 @router.delete(

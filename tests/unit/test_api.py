@@ -301,10 +301,12 @@ def test_update_task_status_rejects_invalid_status(client):
     assert response.status_code == 422
 
 
-def test_get_task_executions_returns_execution_list(
+def test_get_task_executions_returns_paginated_response(
     client,
     monkeypatch,
 ):
+    """Return execution records with pagination metadata."""
+
     task = make_task()
 
     execution = SimpleNamespace(
@@ -317,22 +319,59 @@ def test_get_task_executions_returns_execution_list(
         created_at=datetime.now(UTC),
     )
 
+    captured = {}
+
+    def execution_mock(**kwargs):
+        captured.update(kwargs)
+        return [execution], 42
+
     monkeypatch.setattr(
         "api.routes.tasks.get_task",
         lambda db, task_id: task,
     )
     monkeypatch.setattr(
-        "api.routes.tasks.get_agent_executions",
-        lambda db, task_id: [execution],
+        "api.routes.tasks.list_agent_executions",
+        execution_mock,
     )
 
     response = client.get(
-        f"/api/v1/tasks/{task.id}/executions"
+        f"/api/v1/tasks/{task.id}/executions?skip=5&limit=10"
     )
 
     assert response.status_code == 200
-    assert len(response.json()) == 1
-    assert response.json()[0]["agent_name"] == "ResearchAgent"
+
+    data = response.json()
+
+    assert len(data["items"]) == 1
+    assert data["items"][0]["agent_name"] == "ResearchAgent"
+    assert data["total"] == 42
+    assert data["skip"] == 5
+    assert data["limit"] == 10
+
+    assert captured["task_id"] == task.id
+    assert captured["skip"] == 5
+    assert captured["limit"] == 10
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?skip=-1",
+        "?limit=0",
+        "?limit=101",
+    ],
+)
+def test_get_task_executions_rejects_invalid_pagination(
+    client,
+    query,
+):
+    """Reject invalid execution pagination parameters."""
+
+    response = client.get(
+        f"/api/v1/tasks/{uuid4()}/executions{query}"
+    )
+
+    assert response.status_code == 422
 
 
 def test_get_task_executions_returns_404_for_missing_task(
