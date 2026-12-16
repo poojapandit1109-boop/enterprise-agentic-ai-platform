@@ -680,3 +680,69 @@ def test_get_task_execution_summary_returns_404_for_missing_task(
     assert response.status_code == 404
     assert response.json()["detail"] == "Task not found"
 
+
+
+
+def test_get_task_executions_applies_status_filter(
+    client,
+    monkeypatch,
+):
+    """Pass the requested execution status to the repository."""
+
+    task = make_task()
+    captured = {}
+
+    execution = SimpleNamespace(
+        id=uuid4(),
+        task_id=task.id,
+        agent_name="ResearchAgent",
+        status="failed",
+        output="Research failed",
+        metadata_json={},
+        created_at=datetime.now(UTC),
+    )
+
+    def execution_mock(**kwargs):
+        captured.update(kwargs)
+        return [execution], 1
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_task",
+        lambda db, task_id: task,
+    )
+    monkeypatch.setattr(
+        "api.routes.tasks.list_agent_executions",
+        execution_mock,
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{task.id}/executions?status=failed"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["items"][0]["status"] == "failed"
+    assert captured["task_id"] == task.id
+    assert captured["status"] == "failed"
+    assert captured["skip"] == 0
+    assert captured["limit"] == 20
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?status=unknown",
+        "?status=cancelled",
+    ],
+)
+def test_get_task_executions_rejects_invalid_status(
+    client,
+    query,
+):
+    """Reject unsupported execution status filters."""
+
+    response = client.get(
+        f"/api/v1/tasks/{uuid4()}/executions{query}"
+    )
+
+    assert response.status_code == 422

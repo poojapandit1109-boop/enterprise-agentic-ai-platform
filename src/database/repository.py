@@ -106,8 +106,9 @@ def list_agent_executions(
     task_id: UUID,
     skip: int = 0,
     limit: int = 20,
+    status: str | None = None,
 ) -> tuple[list[AgentExecution], int]:
-    """Retrieve paginated executions for a task."""
+    """Retrieve paginated executions with an optional status filter."""
 
     statement = select(AgentExecution).where(
         AgentExecution.task_id == task_id
@@ -117,6 +118,14 @@ def list_agent_executions(
         .select_from(AgentExecution)
         .where(AgentExecution.task_id == task_id)
     )
+
+    if status is not None:
+        statement = statement.where(
+            AgentExecution.status == status
+        )
+        count_statement = count_statement.where(
+            AgentExecution.status == status
+        )
 
     total = db.execute(count_statement).scalar_one()
 

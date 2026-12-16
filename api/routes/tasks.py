@@ -137,6 +137,12 @@ def retrieve_task_executions(
     task_id: UUID,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
+    status_filter: Literal[
+        "pending",
+        "running",
+        "completed",
+        "failed",
+    ] | None = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
 ):
     """Retrieve paginated agent executions for a task."""
@@ -154,6 +160,7 @@ def retrieve_task_executions(
         task_id=task_id,
         skip=skip,
         limit=limit,
+        status=status_filter,
     )
 
     return {
