@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from api.schemas.tasks import (
     AgentExecutionListResponse,
+    AgentExecutionResponse,
     TaskCreate,
     TaskListResponse,
     TaskResponse,
@@ -16,6 +17,7 @@ from src.database.connection import get_db
 from src.database.repository import (
     create_task,
     delete_task,
+    get_agent_execution,
     get_task,
     list_agent_executions,
     list_tasks,
@@ -158,6 +160,33 @@ def retrieve_task_executions(
         "skip": skip,
         "limit": limit,
     }
+
+
+@router.get(
+    "/{task_id}/executions/{execution_id}",
+    response_model=AgentExecutionResponse,
+)
+def retrieve_agent_execution(
+    task_id: UUID,
+    execution_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Retrieve one execution belonging to a specific task."""
+
+    execution = get_agent_execution(
+        db=db,
+        task_id=task_id,
+        execution_id=execution_id,
+    )
+
+    if execution is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Execution not found",
+        )
+
+    return execution
+
 
 
 @router.delete(

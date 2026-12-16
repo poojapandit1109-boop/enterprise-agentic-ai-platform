@@ -137,6 +137,22 @@ def list_agent_executions(
     return executions, total
 
 
+
+def get_agent_execution(
+    db: Session,
+    task_id: UUID,
+    execution_id: UUID,
+) -> AgentExecution | None:
+    """Retrieve one execution belonging to a specific task."""
+
+    statement = select(AgentExecution).where(
+        AgentExecution.task_id == task_id,
+        AgentExecution.id == execution_id,
+    )
+
+    return db.execute(statement).scalar_one_or_none()
+
+
 def delete_task(db: Session, task_id: UUID) -> bool:
     """Delete a task and its associated executions."""
 

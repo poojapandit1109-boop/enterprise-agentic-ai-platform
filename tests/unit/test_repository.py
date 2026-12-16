@@ -11,6 +11,7 @@ from src.database.repository import (
     create_agent_execution,
     create_task,
     delete_task,
+    get_agent_execution,
     get_agent_executions,
     get_task,
     list_agent_executions,
@@ -248,3 +249,59 @@ def test_list_agent_executions_returns_empty_for_task_without_executions(
 
     assert executions == []
     assert total == 0
+
+
+def test_get_agent_execution_returns_matching_execution(db, task):
+    """Retrieve an execution using both task and execution IDs."""
+
+    execution = create_agent_execution(
+        db=db,
+        task_id=task.id,
+        agent_name="ResearchAgent",
+        output="Research completed",
+        metadata_json={"source": "pytest"},
+    )
+
+    retrieved = get_agent_execution(
+        db=db,
+        task_id=task.id,
+        execution_id=execution.id,
+    )
+
+    assert retrieved is not None
+    assert retrieved.id == execution.id
+    assert retrieved.task_id == task.id
+    assert retrieved.agent_name == "ResearchAgent"
+    assert retrieved.output == "Research completed"
+
+
+def test_get_agent_execution_returns_none_for_wrong_task(db, task):
+    """Do not return an execution when its task ID does not match."""
+
+    execution = create_agent_execution(
+        db=db,
+        task_id=task.id,
+        agent_name="ResearchAgent",
+        output="Research completed",
+    )
+
+    retrieved = get_agent_execution(
+        db=db,
+        task_id=uuid4(),
+        execution_id=execution.id,
+    )
+
+    assert retrieved is None
+
+
+def test_get_agent_execution_returns_none_for_unknown_execution(db, task):
+    """Return None when the execution UUID does not exist."""
+
+    retrieved = get_agent_execution(
+        db=db,
+        task_id=task.id,
+        execution_id=uuid4(),
+    )
+
+    assert retrieved is None
+

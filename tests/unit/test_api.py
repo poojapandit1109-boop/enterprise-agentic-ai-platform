@@ -390,6 +390,72 @@ def test_get_task_executions_returns_404_for_missing_task(
     assert response.status_code == 404
 
 
+
+def test_get_agent_execution_returns_execution(client, monkeypatch):
+    """Return one execution belonging to the requested task."""
+
+    task_id = uuid4()
+    execution_id = uuid4()
+
+    execution = SimpleNamespace(
+        id=execution_id,
+        task_id=task_id,
+        agent_name="ResearchAgent",
+        status="completed",
+        output="Research completed successfully",
+        metadata_json={"source": "test"},
+        created_at=datetime.now(UTC),
+    )
+
+    captured = {}
+
+    def execution_mock(**kwargs):
+        captured.update(kwargs)
+        return execution
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_agent_execution",
+        execution_mock,
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{task_id}/executions/{execution_id}"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == str(execution_id)
+    assert data["task_id"] == str(task_id)
+    assert data["agent_name"] == "ResearchAgent"
+    assert data["status"] == "completed"
+    assert data["output"] == "Research completed successfully"
+    assert data["metadata_json"] == {"source": "test"}
+
+    assert captured["task_id"] == task_id
+    assert captured["execution_id"] == execution_id
+
+
+def test_get_agent_execution_returns_404_when_not_found(
+    client,
+    monkeypatch,
+):
+    """Return 404 when the execution does not belong to the task."""
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_agent_execution",
+        lambda **kwargs: None,
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{uuid4()}/executions/{uuid4()}"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Execution not found"
+
+
 def test_delete_task_returns_204(client, monkeypatch):
     monkeypatch.setattr(
         "api.routes.tasks.delete_task",
