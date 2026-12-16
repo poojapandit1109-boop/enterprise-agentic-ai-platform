@@ -119,6 +119,18 @@ class ToolMetricsCollector:
                 "denied_executions": (
                     self._executions_by_status["denied"]
                 ),
+                "success_rate": round(
+                    self._executions_by_status["success"] / total * 100,
+                    3,
+                ) if total else 0.0,
+                "failure_rate": round(
+                    self._executions_by_status["failure"] / total * 100,
+                    3,
+                ) if total else 0.0,
+                "denied_rate": round(
+                    self._executions_by_status["denied"] / total * 100,
+                    3,
+                ) if total else 0.0,
                 "total_duration_ms": round(
                     self._total_duration_ms,
                     3,

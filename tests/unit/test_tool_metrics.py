@@ -20,6 +20,9 @@ def test_empty_snapshot_has_zero_metrics():
     assert snapshot["successful_executions"] == 0
     assert snapshot["failed_executions"] == 0
     assert snapshot["denied_executions"] == 0
+    assert snapshot["success_rate"] == 0.0
+    assert snapshot["failure_rate"] == 0.0
+    assert snapshot["denied_rate"] == 0.0
     assert snapshot["total_duration_ms"] == 0.0
     assert snapshot["min_duration_ms"] == 0.0
     assert snapshot["max_duration_ms"] == 0.0
@@ -40,6 +43,9 @@ def test_execution_metrics_are_recorded():
     assert snapshot["successful_executions"] == 2
     assert snapshot["failed_executions"] == 1
     assert snapshot["denied_executions"] == 1
+    assert snapshot["success_rate"] == 50.0
+    assert snapshot["failure_rate"] == 25.0
+    assert snapshot["denied_rate"] == 25.0
     assert snapshot["total_duration_ms"] == 65.0
     assert snapshot["min_duration_ms"] == 5.0
     assert snapshot["max_duration_ms"] == 30.0
@@ -221,4 +227,30 @@ def test_minimum_and_maximum_duration_update_across_executions():
 
     assert snapshot["min_duration_ms"] == 3.0
     assert snapshot["max_duration_ms"] == 40.0
+
+def test_execution_rates_are_calculated_from_status_counts():
+    collector = ToolMetricsCollector()
+
+    for status in ["success", "success", "success", "failure", "denied"]:
+        collector.record_execution("agent", "tool", status, 1.0)
+
+    snapshot = collector.snapshot()
+
+    assert snapshot["success_rate"] == 60.0
+    assert snapshot["failure_rate"] == 20.0
+    assert snapshot["denied_rate"] == 20.0
+
+    assert (
+        snapshot["success_rate"]
+        + snapshot["failure_rate"]
+        + snapshot["denied_rate"]
+    ) == 100.0
+
+
+def test_execution_rates_are_zero_when_no_executions_exist():
+    snapshot = ToolMetricsCollector().snapshot()
+
+    assert snapshot["success_rate"] == 0.0
+    assert snapshot["failure_rate"] == 0.0
+    assert snapshot["denied_rate"] == 0.0
 
