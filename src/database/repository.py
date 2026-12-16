@@ -1,7 +1,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.database.models import AgentExecution, Task
@@ -116,3 +116,33 @@ def delete_task(db: Session, task_id: UUID) -> bool:
     except Exception:
         db.rollback()
         raise
+
+
+def list_tasks(
+    db: Session,
+    skip: int = 0,
+    limit: int = 20,
+    status: str | None = None,
+) -> tuple[list[Task], int]:
+    """Retrieve paginated tasks with an optional status filter."""
+
+    statement = select(Task)
+    count_statement = select(func.count()).select_from(Task)
+
+    if status is not None:
+        statement = statement.where(Task.status == status)
+        count_statement = count_statement.where(Task.status == status)
+
+    total = db.execute(count_statement).scalar_one()
+
+    statement = (
+        statement
+        .order_by(Task.created_at.desc(), Task.id.desc())
+        .offset(skip)
+        .limit(limit)
+    )
+
+    tasks = list(db.execute(statement).scalars().all())
+
+    return tasks, total
+

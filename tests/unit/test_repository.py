@@ -13,6 +13,7 @@ from src.database.repository import (
     delete_task,
     get_agent_executions,
     get_task,
+    list_tasks,
     update_task_status,
 )
 
@@ -117,3 +118,68 @@ def test_update_nonexistent_task(db):
     )
 
     assert result is None
+
+
+def test_list_tasks_returns_paginated_results(db):
+    created_tasks = [
+        create_task(
+            db=db,
+            title=f"Pagination test task {index}",
+            input_data={"index": index},
+        )
+        for index in range(3)
+    ]
+
+    try:
+        tasks, total = list_tasks(db=db, skip=0, limit=2)
+
+        assert len(tasks) == 2
+        assert total >= 3
+        assert all(task.id in {item.id for item in created_tasks} for task in tasks)
+
+        next_page, next_total = list_tasks(db=db, skip=2, limit=2)
+
+        assert next_total == total
+        assert len(next_page) >= 1
+        assert not {task.id for task in tasks}.intersection(
+            {task.id for task in next_page}
+        )
+    finally:
+        for task in created_tasks:
+            delete_task(db, task.id)
+
+
+def test_list_tasks_filters_by_status(db):
+    pending_task = create_task(
+        db=db,
+        title="Pending pagination filter test",
+        input_data={},
+    )
+    completed_task = create_task(
+        db=db,
+        title="Completed pagination filter test",
+        input_data={},
+    )
+
+    try:
+        update_task_status(
+            db=db,
+            task_id=completed_task.id,
+            status="completed",
+        )
+
+        tasks, total = list_tasks(
+            db=db,
+            skip=0,
+            limit=100,
+            status="completed",
+        )
+
+        assert total >= 1
+        assert all(task.status == "completed" for task in tasks)
+        assert completed_task.id in {task.id for task in tasks}
+        assert pending_task.id not in {task.id for task in tasks}
+    finally:
+        delete_task(db, pending_task.id)
+        delete_task(db, completed_task.id)
+

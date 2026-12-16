@@ -41,6 +41,85 @@ def make_task(**overrides):
     return SimpleNamespace(**task)
 
 
+
+def test_list_tasks_returns_paginated_response(client, monkeypatch):
+    """Return tasks with pagination metadata."""
+
+    task = make_task()
+    captured = {}
+
+    def list_mock(**kwargs):
+        captured.update(kwargs)
+        return [task], 42
+
+    monkeypatch.setattr(
+        "api.routes.tasks.list_tasks",
+        list_mock,
+    )
+
+    response = client.get(
+        "/api/v1/tasks?skip=5&limit=10"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data["items"]) == 1
+    assert data["items"][0]["id"] == str(task.id)
+    assert data["total"] == 42
+    assert data["skip"] == 5
+    assert data["limit"] == 10
+
+    assert captured["skip"] == 5
+    assert captured["limit"] == 10
+    assert captured["status"] is None
+
+
+def test_list_tasks_applies_status_filter(client, monkeypatch):
+    """Pass the requested status filter to the repository."""
+
+    task = make_task(status="completed")
+    captured = {}
+
+    def list_mock(**kwargs):
+        captured.update(kwargs)
+        return [task], 1
+
+    monkeypatch.setattr(
+        "api.routes.tasks.list_tasks",
+        list_mock,
+    )
+
+    response = client.get(
+        "/api/v1/tasks?status=completed"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["status"] == "completed"
+    assert response.json()["total"] == 1
+    assert captured["status"] == "completed"
+    assert captured["skip"] == 0
+    assert captured["limit"] == 20
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?skip=-1",
+        "?limit=0",
+        "?limit=101",
+        "?status=unknown",
+    ],
+)
+def test_list_tasks_rejects_invalid_query_parameters(client, query):
+    """Reject invalid pagination and status query parameters."""
+
+    response = client.get(f"/api/v1/tasks{query}")
+
+    assert response.status_code == 422
+
+
 def test_root_endpoint_returns_application_information(client):
     response = client.get("/")
 

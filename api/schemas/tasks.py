@@ -149,3 +149,13 @@ class AgentExecutionResponse(BaseModel):
     output: str | None
     metadata_json: dict[str, Any]
     created_at: datetime
+
+
+class TaskListResponse(BaseModel):
+    """Serialize paginated task listing responses."""
+
+    items: list[TaskResponse]
+    total: int = Field(ge=0)
+    skip: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+

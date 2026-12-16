@@ -1,12 +1,14 @@
 
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from api.schemas.tasks import (
     AgentExecutionResponse,
     TaskCreate,
+    TaskListResponse,
     TaskResponse,
     TaskStatusUpdate,
 )
@@ -16,6 +18,7 @@ from src.database.repository import (
     delete_task,
     get_agent_executions,
     get_task,
+    list_tasks,
     update_task_status,
 )
 
@@ -23,6 +26,38 @@ router = APIRouter(
     prefix="/api/v1/tasks",
     tags=["Tasks"],
 )
+
+
+@router.get(
+    "",
+    response_model=TaskListResponse,
+)
+def retrieve_tasks(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    status_filter: Literal[
+        "pending",
+        "running",
+        "completed",
+        "failed",
+    ] | None = Query(default=None, alias="status"),
+    db: Session = Depends(get_db),
+):
+    """Retrieve paginated tasks with an optional status filter."""
+
+    tasks, total = list_tasks(
+        db=db,
+        skip=skip,
+        limit=limit,
+        status=status_filter,
+    )
+
+    return {
+        "items": tasks,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 @router.post(
