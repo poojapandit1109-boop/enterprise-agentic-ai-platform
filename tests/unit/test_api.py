@@ -582,3 +582,101 @@ def test_unexpected_exception_returns_safe_500_response(monkeypatch):
     }
 
     assert "Sensitive internal database details" not in response.text
+
+def test_get_task_execution_summary_returns_status_counts(
+    client,
+    monkeypatch,
+):
+    """Return aggregated execution counts for an existing task."""
+
+    task = make_task()
+    captured = {}
+
+    def summary_mock(**kwargs):
+        captured.update(kwargs)
+        return {
+            "completed": 3,
+            "failed": 1,
+            "running": 1,
+        }
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_task",
+        lambda db, task_id: task,
+    )
+    monkeypatch.setattr(
+        "api.routes.tasks.get_agent_execution_summary",
+        summary_mock,
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{task.id}/executions/summary"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data == {
+        "task_id": str(task.id),
+        "total": 5,
+        "completed": 3,
+        "failed": 1,
+        "running": 1,
+        "pending": 0,
+    }
+
+    assert captured["task_id"] == task.id
+
+
+def test_get_task_execution_summary_returns_zero_counts(
+    client,
+    monkeypatch,
+):
+    """Return zero counts when a task has no executions."""
+
+    task = make_task()
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_task",
+        lambda db, task_id: task,
+    )
+    monkeypatch.setattr(
+        "api.routes.tasks.get_agent_execution_summary",
+        lambda **kwargs: {},
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{task.id}/executions/summary"
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == {
+        "task_id": str(task.id),
+        "total": 0,
+        "completed": 0,
+        "failed": 0,
+        "running": 0,
+        "pending": 0,
+    }
+
+
+def test_get_task_execution_summary_returns_404_for_missing_task(
+    client,
+    monkeypatch,
+):
+    """Return 404 when the requested task does not exist."""
+
+    monkeypatch.setattr(
+        "api.routes.tasks.get_task",
+        lambda db, task_id: None,
+    )
+
+    response = client.get(
+        f"/api/v1/tasks/{uuid4()}/executions/summary"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Task not found"
+

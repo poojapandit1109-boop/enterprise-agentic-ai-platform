@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from api.schemas.tasks import (
     AgentExecutionListResponse,
     AgentExecutionResponse,
+    AgentExecutionSummaryResponse,
     TaskCreate,
     TaskListResponse,
     TaskResponse,
@@ -18,6 +19,7 @@ from src.database.repository import (
     create_task,
     delete_task,
     get_agent_execution,
+    get_agent_execution_summary,
     get_task,
     list_agent_executions,
     list_tasks,
@@ -159,6 +161,41 @@ def retrieve_task_executions(
         "total": total,
         "skip": skip,
         "limit": limit,
+    }
+
+
+
+
+@router.get(
+    "/{task_id}/executions/summary",
+    response_model=AgentExecutionSummaryResponse,
+)
+def retrieve_task_execution_summary(
+    task_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Retrieve aggregated execution counts for a task."""
+
+    task = get_task(db, task_id)
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found",
+        )
+
+    counts = get_agent_execution_summary(
+        db=db,
+        task_id=task_id,
+    )
+
+    return {
+        "task_id": task_id,
+        "total": sum(counts.values()),
+        "completed": counts.get("completed", 0),
+        "failed": counts.get("failed", 0),
+        "running": counts.get("running", 0),
+        "pending": counts.get("pending", 0),
     }
 
 

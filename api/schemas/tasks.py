@@ -168,3 +168,13 @@ class TaskListResponse(BaseModel):
     skip: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)
 
+class AgentExecutionSummaryResponse(BaseModel):
+    """Serialize aggregated execution counts for a task."""
+
+    task_id: UUID
+    total: int = Field(ge=0)
+    completed: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    running: int = Field(ge=0)
+    pending: int = Field(ge=0)
+

@@ -138,6 +138,29 @@ def list_agent_executions(
 
 
 
+
+def get_agent_execution_summary(
+    db: Session,
+    task_id: UUID,
+) -> dict[str, int]:
+    """Count agent executions grouped by status for one task."""
+
+    statement = (
+        select(
+            AgentExecution.status,
+            func.count().label("total"),
+        )
+        .where(AgentExecution.task_id == task_id)
+        .group_by(AgentExecution.status)
+    )
+
+    rows = db.execute(statement).all()
+
+    return {
+        status: count
+        for status, count in rows
+    }
+
 def get_agent_execution(
     db: Session,
     task_id: UUID,

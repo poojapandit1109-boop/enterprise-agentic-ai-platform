@@ -12,6 +12,7 @@ from src.database.repository import (
     create_task,
     delete_task,
     get_agent_execution,
+    get_agent_execution_summary,
     get_agent_executions,
     get_task,
     list_agent_executions,
@@ -304,4 +305,35 @@ def test_get_agent_execution_returns_none_for_unknown_execution(db, task):
     )
 
     assert retrieved is None
+
+def test_get_agent_execution_summary_groups_status_counts(db, task):
+    """Count executions by status for the requested task."""
+
+    completed_execution = create_agent_execution(
+        db=db,
+        task_id=task.id,
+        agent_name="ResearchAgent",
+        output="Research completed",
+    )
+
+    failed_execution = create_agent_execution(
+        db=db,
+        task_id=task.id,
+        agent_name="SQLAnalystAgent",
+        output="SQL failed",
+    )
+
+    failed_execution.status = "failed"
+    db.commit()
+
+    summary = get_agent_execution_summary(
+        db=db,
+        task_id=task.id,
+    )
+
+    assert summary == {
+        "completed": 1,
+        "failed": 1,
+    }
+    assert completed_execution.task_id == task.id
 
