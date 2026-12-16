@@ -555,8 +555,11 @@ def test_update_task_status_rejects_unexpected_fields(client):
 
     assert response.status_code == 422
 
-def test_unexpected_exception_returns_safe_500_response(monkeypatch):
-    """Unexpected exceptions should return a safe error response."""
+
+def test_unexpected_exception_returns_safe_503_readiness_response(
+    monkeypatch,
+):
+    """Unexpected dependency errors should produce a safe 503 response."""
 
     def raise_unexpected_error():
         raise RuntimeError("Sensitive internal database details")
@@ -565,6 +568,10 @@ def test_unexpected_exception_returns_safe_500_response(monkeypatch):
         "api.routes.health.check_database_connection",
         raise_unexpected_error,
     )
+    monkeypatch.setattr(
+        "api.routes.health.check_redis_connection",
+        lambda: True,
+    )
 
     with TestClient(
         app,
@@ -572,15 +579,12 @@ def test_unexpected_exception_returns_safe_500_response(monkeypatch):
     ) as test_client:
         response = test_client.get("/health/ready")
 
-    assert response.status_code == 500
-
-    assert response.json() == {
-        "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "An unexpected error occurred.",
-        }
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
+    assert response.json()["dependencies"] == {
+        "postgresql": False,
+        "redis": True,
     }
-
     assert "Sensitive internal database details" not in response.text
 
 def test_get_task_execution_summary_returns_status_counts(
@@ -746,3 +750,99 @@ def test_get_task_executions_rejects_invalid_status(
     )
 
     assert response.status_code == 422
+
+
+def test_readiness_returns_503_when_redis_is_unavailable(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "api.routes.health.check_database_connection",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "api.routes.health.check_redis_connection",
+        lambda: False,
+    )
+
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
+    assert response.json()["dependencies"] == {
+        "postgresql": True,
+        "redis": False,
+    }
+
+
+def test_readiness_returns_503_when_all_dependencies_are_unavailable(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "api.routes.health.check_database_connection",
+        lambda: False,
+    )
+    monkeypatch.setattr(
+        "api.routes.health.check_redis_connection",
+        lambda: False,
+    )
+
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
+    assert response.json()["dependencies"] == {
+        "postgresql": False,
+        "redis": False,
+    }
+
+
+def test_readiness_handles_unexpected_redis_exception(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "api.routes.health.check_database_connection",
+        lambda: True,
+    )
+
+    def raise_unexpected_error():
+        raise RuntimeError("Sensitive Redis connection details")
+
+    monkeypatch.setattr(
+        "api.routes.health.check_redis_connection",
+        raise_unexpected_error,
+    )
+
+    response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
+    assert response.json()["dependencies"] == {
+        "postgresql": True,
+        "redis": False,
+    }
+    assert "Sensitive Redis connection details" not in response.text
+
+
+def test_liveness_does_not_depend_on_infrastructure(
+    client,
+    monkeypatch,
+):
+    def unexpected_dependency_call():
+        raise AssertionError("Liveness must not check dependencies.")
+
+    monkeypatch.setattr(
+        "api.routes.health.check_database_connection",
+        unexpected_dependency_call,
+    )
+    monkeypatch.setattr(
+        "api.routes.health.check_redis_connection",
+        unexpected_dependency_call,
+    )
+
+    response = client.get("/health/live")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

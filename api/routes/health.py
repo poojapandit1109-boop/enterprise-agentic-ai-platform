@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+﻿from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from api.schemas.health import (
@@ -10,6 +10,15 @@ from src.database.connection import check_database_connection
 from src.database.redis_client import check_redis_connection
 
 router = APIRouter(prefix="/health", tags=["Health"])
+
+
+def _check_dependency(checker) -> bool:
+    """Return False when a dependency check fails unexpectedly."""
+
+    try:
+        return bool(checker())
+    except Exception:
+        return False
 
 
 @router.get("/live", response_model=LivenessResponse)
@@ -26,8 +35,8 @@ def readiness():
     settings = get_settings()
 
     dependencies = {
-        "postgresql": check_database_connection(),
-        "redis": check_redis_connection(),
+        "postgresql": _check_dependency(check_database_connection),
+        "redis": _check_dependency(check_redis_connection),
     }
 
     is_ready = all(dependencies.values())
