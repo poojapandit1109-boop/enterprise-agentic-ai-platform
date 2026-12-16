@@ -147,7 +147,7 @@ def run_evaluation(
 
         result["case_id"] = case.case_id
 
-        if result.get("workflow_status") != "completed":
+        if result.get("workflow_status") == "failed":
             failed_case_ids.append(case.case_id)
 
         workflow_results.append(result)

@@ -80,7 +80,7 @@ def test_runner_executes_multiple_cases_and_collects_metrics():
     assert result.metrics.completed_tasks == 1
     assert result.workflow_results[0]["case_id"] == "case-001"
     assert result.workflow_results[1]["case_id"] == "case-002"
-    assert result.failed_case_ids == ["case-002"]
+    assert result.failed_case_ids == []
 
 
 def test_runner_adds_safe_default_state_values():
@@ -379,4 +379,28 @@ def test_runner_accepts_abbreviated_agent_results():
 
     assert result.workflow_results[0]["workflow_status"] == "completed"
     assert result.metrics.completed_tasks == 1
+
+
+def test_runner_classifies_only_failed_workflows_as_failed_cases():
+    graph = FakeGraph(
+        results=[
+            {"workflow_status": "completed"},
+            {"workflow_status": "needs_review"},
+            {"workflow_status": "failed"},
+        ]
+    )
+
+    result = run_evaluation(
+        [
+            make_case("completed-001", "Analyze revenue"),
+            make_case("review-001", "Research market trends"),
+            make_case("failed-001", "Analyze customer data"),
+        ],
+        graph=graph,
+    )
+
+    assert result.metrics.completed_tasks == 1
+    assert result.metrics.needs_review_tasks == 1
+    assert result.metrics.failed_tasks == 1
+    assert result.failed_case_ids == ["failed-001"]
 
